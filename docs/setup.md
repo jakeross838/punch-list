@@ -189,6 +189,19 @@ Fish's list was 38 megabytes as Buildertrend sends it and 2.5 with each task's o
 
 **After the load.** A query on the live job compares every loaded item with the list, field by field, and counts what is there. A second read of Buildertrend, fingerprinted in the page and compared with the first read's fingerprint here, says whether anything changed in between. Then the mailbox is removed and its key deleted. Fish was loaded on 9 November 2026: `phase-1.md`, Fish from Buildertrend.
 
+**Bringing a loaded job up to date.** Buildertrend's list keeps moving after a load. To bring the job in line with it again: read it the same way, make the list with the same hints (`out local/<job>-import-<date>.json`), and keep the list the job was last brought in line with, since the update compares the two.
+
+- `tools/update-import.sql` weighs three values for each thing about each item: what the earlier list said, what the list says now, and what the job has. Where the list changed it and the job still has what the earlier list said, the job takes the list's. Where someone changed it in the app since, the app's is kept and the item is named in what comes back. Where the list did not change it, nothing happens. So nothing done in the app is overwritten, and a second run changes nothing. Ready, Waiting On and Ready By are weighed together, and so are open, done by its company and complete.
+- It does not add: `tools/load-import.sql` runs first with the later list and adds what is not on the job yet. An item no longer on the list is left as it is and named.
+- Each change is in the item's history like any other, marked as brought in, so Updates says Buildertrend made it; many items changed at once read as one line, "Buildertrend updated 108 items from a list".
+- `tools/check-import.sql` only reads: it compares every item on the job with the list, thing by thing, and names the items that differ. After an update that is only what the app changed.
+- In the mailbox, the later list goes where the loader reads it (`node tools/import-mailbox.mjs put <file>`), and the earlier list and the three functions go in the raw box (`raw <part> <file>`; `function <sql file> <out file>` writes a tool's function out of its file). Each statement run on the live project names the SHA-256 of the function and the lists it uses, and stops if any is not the one that was rehearsed.
+- Rehearse first on a local database that matches the live job: the same fingerprint of every item (number, words, place, company, trade, readiness, status and times) there and live. Run the loader, the update and the check on it, then the same statements live, and compare the fingerprint again.
+- `npm run test:import` rehearses all of it on a made up list (`supabase/test/import`): the load, changes made in the app, the update with a later list, what was kept, and a second run.
+- Since 13 November 2026 every Buildertrend task of type Punch list carries a tag named "Punch list" beside its trade. The import does not read it as a trade (`LIST_TAG_NAMES`).
+
+Fish was brought up to date on 17 November 2026: `phase-1.md`, Fish brought up to date.
+
 ## Parts switched off (10 November 2026)
 
 Some parts of the app are finished enough to keep and not finished enough to put in front of people. They are switched off in one place, `packages/core/src/features.ts`, which the phone app, the companies' pages and the server functions all read, so a part is out of sight everywhere at once. Nothing is deleted: the database, the sync and what is already entered stay as they are.

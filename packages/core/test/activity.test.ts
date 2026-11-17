@@ -216,6 +216,75 @@ describe('activity', () => {
   });
 });
 
+describe('a job brought up to date with its list', () => {
+  // What the update writes: each change in the item's history, marked as brought in, all at once.
+  const brought = (itemId: string, field: string, before: string | null, after: string | null, minutes = 0): Activity =>
+    entry({ kind: 'item_changed', itemId, personId: null, imported: true, at: at(minutes), field, before, after });
+  const three = activityLookups({
+    people: [{ id: 'jake', email: 'jake@example.test', name: 'Jake Ross', active: true, role: 'admin', sees: 'all', phone: null }],
+    items: [item(), item({ id: 'i2', title: 'Install towel bar', locationId: 'bath' }), item({ id: 'i3', title: 'Hang the mirror', locationId: 'bath' }), item({ id: 'i4', title: 'Caulk the tub', locationId: 'bath' })],
+    locations: [
+      { id: 'laundry', jobId: 'j', name: 'Laundry', number: '119', label: 'Laundry 119', floor: 'Level 1', kind: 'room', sortOrder: 1, active: true, walkedAt: null },
+      { id: 'bath', jobId: 'j', name: 'Bathroom', number: '116', label: 'Bathroom 116', floor: 'Level 1', kind: 'room', sortOrder: 3, active: true, walkedAt: null },
+    ],
+    companies: [],
+    trades: [],
+    visits: [],
+    customFields: [],
+    today: new Date(2026, 9, 31),
+  });
+
+  it('reads as one line on the job, by Buildertrend, with what it did', () => {
+    const lines = activityLines(
+      [
+        // Completed: its status, and Ready with it.
+        brought('i1', 'status', 'open', 'complete'),
+        brought('i1', 'ready', 'false', 'true'),
+        brought('i1', 'waiting_on', '["Supplier"]', '[]'),
+        // Marked done by its company: open, to check.
+        brought('i2', 'marked_done_at', null, '2026-11-11T14:02:32.12+00:00'),
+        // Ready now.
+        brought('i3', 'ready', 'false', 'true'),
+        brought('i3', 'waiting_on', '["Subcontractor"]', '[]'),
+        brought('i3', 'ready_by', '2026-10-29', null),
+        // A new Ready By only.
+        brought('i4', 'ready_by', '2026-10-29', '2026-11-18'),
+      ],
+      three,
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ who: 'Buildertrend', action: 'updated 4 items from a list', detail: '1 completed, 1 to check, 1 now ready. Laundry 119 and Bathroom 116.' });
+  });
+
+  it('keeps each change in the item\'s own History', () => {
+    const lines = activityLines([brought('i3', 'ready', 'false', 'true'), brought('i3', 'waiting_on', '["Subcontractor"]', '[]'), brought('i4', 'ready_by', '2026-10-29', '2026-11-18')], three, { forItem: true });
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((l) => l.who === 'Buildertrend')).toBe(true);
+    expect(lines.some((l) => l.action.includes('updated'))).toBe(false);
+  });
+
+  it('leaves one item\'s change as its own line, and what people did as theirs', () => {
+    const one = activityLines([brought('i3', 'ready', 'false', 'true')], three);
+    expect(one).toHaveLength(1);
+    expect(one[0]?.who).toBe('Buildertrend');
+    expect(one[0]?.action).not.toContain('from a list');
+    // Jake completing two items in the same moment is still Jake's line.
+    const mixed = activityLines(
+      [brought('i3', 'ready', 'false', 'true'), brought('i4', 'ready_by', '2026-10-29', '2026-11-18'), change(0, 'status', 'open', 'complete'), { ...change(0, 'status', 'open', 'complete'), itemId: 'i2' }],
+      three,
+    );
+    expect(mixed.map((l) => `${l.who} ${l.action}`).sort()).toEqual(['Buildertrend updated 2 items from a list', 'Jake Ross completed 2 items']);
+  });
+
+  it('is a line for each time the list was brought in', () => {
+    const lines = activityLines(
+      [brought('i1', 'ready_by', null, '2026-11-18', 0), brought('i2', 'ready_by', null, '2026-11-18', 0), brought('i3', 'ready_by', null, '2026-11-25', 30), brought('i4', 'ready_by', null, '2026-11-25', 30)],
+      three,
+    );
+    expect(lines.map((l) => l.action)).toEqual(['updated 2 items from a list', 'updated 2 items from a list']);
+  });
+});
+
 describe('done photos', () => {
   it('says a done photo, from the team or from the company page', () => {
     const fromPage = activityLines(

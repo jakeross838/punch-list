@@ -263,6 +263,32 @@ describe('import of a fuller list', () => {
   });
 });
 
+describe('the tag every Punch list task carries', () => {
+  // Since 13 November 2026 each task of type Punch list is tagged "Punch list", beside its trade.
+  const tagged = (): BtTask[] => [
+    group(1, 'Kitchen 109', { tags: [tag(70, 'Punch list')] }),
+    task(11, 1, 'Install pendant lights', { assignments: [sub(501, 'Metro Electric')], tags: [tag(10, 'Electrical'), tag(70, 'Punch list')] }, { ready: true }),
+    task(12, 1, 'Paint the ceiling', { assignments: [sub(504, 'Triple H Painting')], tags: [tag(70, 'Punch list'), 2] }, { ready: true }),
+    task(13, 1, 'Caulk the backsplash', { assignments: [sub(504, 'Triple H Painting')], tags: [tag(71, 'Punchlist')] }, { ready: true }),
+  ];
+
+  it('is not a trade: an item is under its own trade, whichever tag comes first', async () => {
+    const { imported } = await importFrom(tagged());
+    const trade = (title: string) => imported.items.find((i) => i.title === title)?.tradeName;
+    expect(trade('Install pendant lights')).toBe('Electrical');
+    expect(trade('Paint the ceiling')).toBe('Painting');
+    expect(imported.trades).not.toContain('Punch list');
+    expect(imported.trades).not.toContain('Punchlist');
+    expect(imported.locations.map((l) => l.label)).toContain('Kitchen 109');
+  });
+
+  it('is not a second trade tag, and an item with nothing else has no trade tag', async () => {
+    const { imported } = await importFrom(tagged());
+    expect(imported.problems.join(' ')).not.toContain('more than one trade tag');
+    expect(imported.problems).toContain('1 item has no trade tag; each item needs one.');
+  });
+});
+
 describe('room groups that read as floors', () => {
   it('gives the rooms after a floor name that floor, and says so', async () => {
     const { imported } = await importFrom([

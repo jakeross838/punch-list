@@ -329,7 +329,7 @@ function quiet(field: string): boolean {
   return false;
 }
 
-type Kind = 'create' | 'status' | 'change' | 'photo' | 'locations' | 'bulk' | 'bulkChange' | 'other';
+type Kind = 'create' | 'status' | 'change' | 'photo' | 'locations' | 'bulk' | 'bulkChange' | 'broughtIn' | 'other';
 
 function classOf(e: Activity): Kind {
   // Something the owner added on their page is the item's start, with its photo.
@@ -422,6 +422,23 @@ export function activityLines(entries: Activity[], look: ActivityLookups, option
       run.push(e);
     }
     flush();
+    // A job brought up to date with its list in Buildertrend: everything that changed on several
+    // items at once reads as one line on the job. An item's own History keeps each change.
+    let brought: Activity[] = [];
+    const land = () => {
+      if (new Set(brought.map((e) => e.itemId)).size > 1) {
+        for (const e of brought) folded.add(e.id);
+        groups.push({ kind: 'broughtIn', personId: null, itemId: null, first: Date.parse(brought[0]!.at), last: Date.parse(brought[brought.length - 1]!.at), entries: brought });
+      }
+      brought = [];
+    };
+    for (const e of sorted) {
+      if (e.kind !== 'item_changed' || !e.imported || e.personId !== null || folded.has(e.id)) continue;
+      const prev = brought[brought.length - 1];
+      if (prev && (prev.jobId !== e.jobId || Date.parse(e.at) - Date.parse(prev.at) > 5000)) land();
+      brought.push(e);
+    }
+    land();
     // The same change to several items at once (completed, assigned, moved, picked together) reads as one line too.
     const runs = new Map<string, Activity[]>();
     const close = (key: string) => {
@@ -493,6 +510,22 @@ function lineFor(g: Group, look: ActivityLookups, forItem: boolean, onVisit: Map
     if (after === 'complete') return done(`completed ${n} items`, [where]);
     if (after === 'removed') return done(`removed ${n} items from the list`, [where]);
     return done(before === 'complete' ? `reopened ${n} items` : `restored ${n} items to the list`, [where]);
+  }
+
+  if (g.kind === 'broughtIn') {
+    const ids = [...new Set(g.entries.map((e) => e.itemId).filter((id): id is string => !!id))];
+    const places = [...new Set(ids.map((id) => look.locations.get(look.items.get(id)?.locationId ?? '') ?? '').filter(Boolean))];
+    const where = places.length <= 3 ? listWords(places) : `${places.slice(0, 2).join(', ')} and ${places.length - 2} more locations`;
+    // What it did, the plainest first: how many it completed, how many a company marked done and
+    // are to check, and how many of the rest are now ready.
+    const which = (is: (e: Activity) => boolean) => new Set(g.entries.filter(is).map((e) => e.itemId));
+    const completed = which((e) => e.field === 'status' && e.after === 'complete');
+    const toCheck = which((e) => e.field === 'marked_done_at' && !!e.after && !completed.has(e.itemId));
+    const ready = which((e) => e.field === 'ready' && e.after === 'true' && !completed.has(e.itemId) && !toCheck.has(e.itemId));
+    const what = [completed.size > 0 ? `${completed.size} completed` : '', toCheck.size > 0 ? `${toCheck.size} to check` : '', ready.size > 0 ? `${ready.size} now ready` : '']
+      .filter(Boolean)
+      .join(', ');
+    return done(`updated ${ids.length} items from a list`, [what, where]);
   }
 
   if (g.kind === 'bulk') {

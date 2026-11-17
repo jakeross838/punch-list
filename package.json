@@ -13,6 +13,7 @@
     "test:extension": "node apps/extension/build.mjs && tsx tools/extension-e2e.ts",
     "phase0": "tsx tools/phase0.ts",
     "test:db": "bash tools/db-test.sh",
+    "test:import": "bash tools/import-test.sh",
     "test:live-writes": "tsx --tsconfig tools/live-writes.tsconfig.json tools/live-writes-db.ts",
     "test:functions": "tsx tools/functions-check.ts",
     "test:speed": "tsx tools/preview-speed.ts",

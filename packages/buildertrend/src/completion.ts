@@ -1,4 +1,4 @@
-import { DELETE_TAG_NAME, IMPORT_FIELDS, TASK_FIELDS, TASK_STATUS, TASK_TYPE, type ImportFieldKey, type TaskFieldKey } from './config.js';
+import { DELETE_TAG_NAME, IMPORT_FIELDS, LIST_TAG_NAMES, TASK_FIELDS, TASK_STATUS, TASK_TYPE, type ImportFieldKey, type TaskFieldKey } from './config.js';
 import { fieldEntry, readFieldValue, type FieldDef } from './customFields.js';
 import { isRecord } from './envelope.js';
 import { fromTipTap } from './tiptap.js';
@@ -139,7 +139,8 @@ export function toItem(task: BtTask, defs: Map<number, FieldDef>, tagNames: Map<
     description: (plain || fromTipTap(task.description)).trim(),
     assignees: readAssignees(task),
     tags,
-    trades: tags.filter((t) => t.name.toUpperCase() !== DELETE_TAG_NAME).map((t) => t.name),
+    // DELETE is not a trade, and neither is a tag that only says the task is on the list.
+    trades: tags.filter((t) => t.name.toUpperCase() !== DELETE_TAG_NAME && !LIST_TAG_NAMES.includes(t.name.trim().toUpperCase())).map((t) => t.name),
     markedDelete: tags.some((t) => t.name.toUpperCase() === DELETE_TAG_NAME),
     complete: task.status === TASK_STATUS.completed,
     fields,

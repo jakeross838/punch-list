@@ -48,5 +48,11 @@ export type ImportFieldKey = keyof typeof IMPORT_FIELDS;
 
 export const DELETE_TAG_NAME = 'DELETE';
 
+/**
+ * Tags that say a task is on the list, and nothing about its trade. Since 13 November 2026 every
+ * task of type Punch list on the account carries a tag named for that type, beside its trade.
+ */
+export const LIST_TAG_NAMES: readonly string[] = ['PUNCH LIST', 'PUNCHLIST'];
+
 /** Buildertrend stores a task group title cut to 46 characters. */
 export const GROUP_TITLE_MAX = 46;
