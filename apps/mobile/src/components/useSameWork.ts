@@ -2,9 +2,10 @@
 // is caught at once. A close match (the same thing said another way, like "Towel bar loose" and
 // "Tighten towel bar") is caught with no signal too, and Claude then says whether it really is the
 // same work, looking at the photos when every one has one. Each answer is kept, so the same
-// question is never asked twice.
+// question is never asked twice. The same title given to another company is that company's own part
+// of the work (Copy to Another Company makes those), and nothing is said about it.
 
-import { closeMatches, duplicatesOf, readSameItem, type Item, type Photo } from '@punch/core';
+import { assigneeKey, closeMatches, duplicatesOf, readSameItem, type Item, type Photo } from '@punch/core';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { askClaude, claudePhotoRoom, useClaudeReady } from '@/ai/claude';
 import { useData } from '@/data/api';
@@ -39,6 +40,9 @@ export function useSameWork(input: {
   title: string;
   description: string;
   locationId: string;
+  /** Who it is assigned to, so the same title given to someone else is not called the same work. */
+  companyId?: string | null;
+  assignedTo?: string | null;
   /** Still typing the title: nothing is said until it is done. */
   typing: boolean;
   /** Whether to ask Claude about close matches: for a new item or a draft, not every item opened. */
@@ -52,16 +56,21 @@ export function useSameWork(input: {
   const locations = data.useLocations(input.jobId);
   const ready = useClaudeReady();
   const title = input.title.trim();
+  const companyId = input.companyId ?? null;
+  const assignedTo = input.assignedTo ?? null;
 
   const exact = useMemo(() => {
     if (input.typing || !title) return null;
-    const twins = duplicatesOf(title, input.locationId, items, input.itemId);
+    const twins = duplicatesOf(title, input.locationId, items, input.itemId, assigneeKey({ companyId, assignedTo }));
     return twins.find((t) => !t.unfinished) ?? twins[0] ?? null;
-  }, [input.typing, title, input.locationId, items, input.itemId]);
+  }, [input.typing, title, input.locationId, items, input.itemId, companyId, assignedTo]);
 
   const close = useMemo(
-    () => (input.typing || !title || exact ? [] : closeMatches({ id: input.itemId, title, description: input.description, locationId: input.locationId }, items)),
-    [input.typing, title, exact, input.itemId, input.description, input.locationId, items],
+    () =>
+      input.typing || !title || exact
+        ? []
+        : closeMatches({ id: input.itemId, title, description: input.description, locationId: input.locationId, companyId, assignedTo }, items),
+    [input.typing, title, exact, input.itemId, input.description, input.locationId, companyId, assignedTo, items],
   );
 
   const firstPhoto = useMemo(() => {

@@ -1004,6 +1004,7 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
           sortOrder: order + 1,
           removed: false,
           done: p.done ?? false,
+          ...(p.description ? { description: p.description } : {}),
           createdBy: before.me.id,
           createdAt: now(),
         });
@@ -1083,8 +1084,14 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
     async addTrade(name) {
       const state = get();
       adminOnly(state);
+      const clean = tidyTitle(name);
+      if (clean === '') throw new Error('Enter the trade.');
+      // One already on the list under that name is the one meant.
+      const there = state.trades.find((t) => t.name.trim().toLowerCase() === clean.toLowerCase());
+      if (there) return there.id;
       const id = randomUUID();
-      await save({ trades: [...state.trades, { id, name, sortOrder: state.trades.length + 1 }] });
+      // After the last one: Trade Order, in Item Form, moves it.
+      await save({ trades: [...state.trades, { id, name: clean, sortOrder: Math.max(0, ...state.trades.map((t) => t.sortOrder)) + 1 }] });
       return id;
     },
     async reorderTrades(orderedIds) {

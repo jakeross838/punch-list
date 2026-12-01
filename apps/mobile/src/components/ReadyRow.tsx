@@ -1,5 +1,5 @@
-// Ready, as a checkbox. Checked: it can be done now. Unchecking opens Not Ready to say what has to
-// be done first (usually one task); tap the line under it to change that later.
+// Ready, as a checkbox. Checked: it can be done now. Unchecking opens Not Ready, which asks what it
+// is waiting on; tap the line under it to change that later.
 
 import { holdText } from '@punch/core';
 import { useState } from 'react';

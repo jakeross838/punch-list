@@ -3,10 +3,18 @@
 // or not, so a week of photos with no signal still fits on the phone, and uploaded to the private
 // photos bucket when there is a signal; once it is up, its row says where it is, and the other
 // phones bring it down to show it. Each photo's file on this phone is in photo_files.
+//
+// An iPhone moves the app's folder with every update of the app, so the address written down for
+// a picture goes stale though the picture is still there. When the app opens, the list is put
+// right first: each picture gets its address in the folder as it is today, one that is on the
+// server and not on the phone is brought down again, and one an earlier build gave up sending
+// (it looked for it at its old address) is sent.
 
+import { PHOTO_FOLDER, repairPhotoFiles, type KeptFile } from '@punch/core';
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { config } from '../config';
+import { photoHere, photoHome } from '../photoFiles';
 import { supabase } from '../powersync/supabase';
 import { db } from './db';
 
@@ -27,9 +35,11 @@ const missing = new Set<string>();
 const SHRINK_AFTER_MS = 2 * 60_000;
 /** How many are made smaller at a time, so the phone is never busy for long. */
 const SHRINK_AT_ONCE = 10;
+/** The list of photo files was put right since the app opened. */
+let repaired = false;
 
 function folder(): Directory {
-  const dir = new Directory(Paths.document, 'photos');
+  const dir = new Directory(Paths.document, PHOTO_FOLDER);
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   return dir;
 }
@@ -80,6 +90,49 @@ async function keepSmaller(id: string, uri: string, kind: 'photo' | 'plan'): Pro
   return small;
 }
 
+/** Whether the picture is on this phone. An address the phone cannot read counts as not here. */
+const exists = (uri: string): boolean => {
+  try {
+    return uri !== '' && new File(uri).exists;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Puts the phone's list of photo files right, once each time the app opens: see the top of this
+ * file. Nothing here needs a signal.
+ */
+async function repairFiles(): Promise<void> {
+  if (repaired) return;
+  const rows = await db.getAll<Row>(
+    `SELECT f.id, f.uri, f.uploaded, p.storage_path, p.removed FROM photo_files f JOIN photos p ON p.id = f.id
+     UNION ALL
+     SELECT f.id, f.uri, f.uploaded, s.storage_path, s.removed FROM photo_files f JOIN plan_sheets s ON s.id = f.id`,
+  );
+  const files: KeptFile[] = rows.map((r) => ({
+    id: String(r.id),
+    uri: String(r.uri ?? ''),
+    uploaded: Number(r.uploaded) === 1,
+    onServer: typeof r.storage_path === 'string' && r.storage_path !== '',
+    removed: Number(r.removed) === 1,
+  }));
+  const repairs = repairPhotoFiles(files, photoHome(), exists);
+  if (repairs.length > 0) {
+    await db.writeTransaction(async (tx) => {
+      for (const fix of repairs) {
+        if (fix.forget) {
+          await tx.execute('DELETE FROM photo_files WHERE id = ?', [fix.id]);
+          continue;
+        }
+        if (fix.uri) await tx.execute('UPDATE photo_files SET uri = ? WHERE id = ?', [fix.uri, fix.id]);
+        if (fix.sendAgain) await tx.execute('UPDATE photo_files SET uploaded = 0 WHERE id = ?', [fix.id]);
+      }
+    });
+  }
+  repaired = true;
+}
+
 /** Makes the pictures waiting to go up smaller, a few at a time, with no signal needed. */
 async function shrinkWaiting(): Promise<void> {
   // As days: the photo's time is as the phone wrote it, in any of the forms the database reads.
@@ -94,8 +147,8 @@ async function shrinkWaiting(): Promise<void> {
     [before, before],
   );
   for (const r of rows) {
-    const uri = String(r.uri ?? '');
-    if (new File(uri).exists) await keepSmaller(String(r.id), uri, r.kind === 'plan' ? 'plan' : 'photo');
+    const uri = photoHere(String(r.uri ?? ''));
+    if (exists(uri)) await keepSmaller(String(r.id), uri, r.kind === 'plan' ? 'plan' : 'photo');
   }
 }
 
@@ -103,8 +156,9 @@ async function shrinkWaiting(): Promise<void> {
 async function upload(token: string, r: Row, kind: 'photo' | 'plan' = 'photo'): Promise<boolean> {
   const id = String(r.id);
   const table = kind === 'plan' ? 'plan_sheets' : 'photos';
-  let uri = String(r.uri ?? '');
-  if (!new File(uri).exists) {
+  // In the folder as it is today: the address written down may be from before an update.
+  let uri = photoHere(String(r.uri ?? ''));
+  if (!exists(uri)) {
     // The picture is gone from this phone: there is nothing to send.
     await db.execute('UPDATE photo_files SET uploaded = 1 WHERE id = ?', [id]);
     return true;
@@ -158,6 +212,8 @@ async function work(): Promise<void> {
   try {
     do {
       again = false;
+      // First, and with or without a signal: every picture at its address in today's folder.
+      await repairFiles();
       // With or without a signal: a week of photos has to fit on the phone.
       await shrinkWaiting();
       const token = await accessToken();
@@ -203,16 +259,25 @@ export function stopPhotos(): void {
   if (timer) clearInterval(timer);
   timer = null;
   missing.clear();
+  repaired = false;
 }
+
+/**
+ * Counts the pictures taken on this phone that have not gone up yet. One whose photo was removed
+ * before it went is not waiting: it is never sent.
+ */
+export const PHOTOS_WAITING = `SELECT count(*) AS n FROM photo_files f
+  WHERE f.uploaded = 0
+    AND (EXISTS (SELECT 1 FROM photos p WHERE p.id = f.id AND p.removed = 0) OR EXISTS (SELECT 1 FROM plan_sheets s WHERE s.id = f.id AND s.removed = 0))`;
 
 /** Pictures taken on this phone that have not gone up yet. */
 export async function photosWaiting(): Promise<number> {
-  const r = await db.getOptional<Row>('SELECT count(*) AS n FROM photo_files WHERE uploaded = 0');
+  const r = await db.getOptional<Row>(PHOTOS_WAITING);
   return Number(r?.n ?? 0);
 }
 
 /** Signing out clears the pictures from the phone too. */
 export function deletePhotoFiles(): void {
-  const dir = new Directory(Paths.document, 'photos');
+  const dir = new Directory(Paths.document, PHOTO_FOLDER);
   if (dir.exists) dir.delete();
 }

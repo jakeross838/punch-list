@@ -6,6 +6,7 @@ import { isAdmin, type Contact } from '@punch/core';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ContactSheet } from '@/components/ContactSheet';
+import { useAddTrade } from '@/components/useAddTrade';
 import { colors } from '@/constants/theme';
 import { useData } from '@/data/api';
 import { useSaveOnLeave, EmptyState, haptic, ListLabeledField, ListRow, ListSection, OptionPicker, Page, useFeedback } from '@/ui';
@@ -30,6 +31,7 @@ function CompanyDetail({ companyId }: { companyId: string }) {
   const admin = isAdmin(data.useMe());
   const company = data.useCompanies().find((c) => c.id === companyId)!;
   const trades = data.useTrades();
+  const addTrade = useAddTrade();
   const all = data
     .useContacts()
     .filter((c) => c.companyId === companyId)
@@ -154,6 +156,7 @@ function CompanyDetail({ companyId }: { companyId: string }) {
           void data.updateCompany(company.id, { defaultTradeId: tradeId });
         }}
         onClose={() => setPicking(false)}
+        add={addTrade}
       />
       <OptionPicker
         visible={pickingLanguage}

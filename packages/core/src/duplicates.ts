@@ -1,8 +1,11 @@
 // The same work written twice. Items in one location that share the words that name the thing
 // ("Towel bar loose" and "Install towel bar") are close matches. This finds them at once, with no
 // signal, and Claude then says whether a close match is really the same work, looking at the
-// photos when it needs to. The same kind of work in another location is not the same work.
+// photos when it needs to. The same kind of work in another location is not the same work. Nor is
+// the same title in one location given to two companies: that is each one's own part of the work,
+// what Copy to Another Company makes.
 
+import { assigneeKey } from './assignees';
 import { waitingOnIt } from './holds';
 import type { Item } from './types';
 
@@ -54,16 +57,33 @@ export function likeness(a: Pick<Item, 'title' | 'description'>, b: Pick<Item, '
 /** Close enough to ask about. */
 export const CLOSE = 0.6;
 
-type Matchable = Pick<Item, 'id' | 'locationId' | 'title' | 'description' | 'status' | 'unfinished'>;
+type Matchable = Pick<Item, 'id' | 'locationId' | 'title' | 'description' | 'status' | 'unfinished'> & Partial<Pick<Item, 'companyId' | 'assignedTo'>>;
+
+const sameTitle = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Each one's own part: the same title, assigned to two different companies or people. One item per
+ * company is how work that takes several of them is shared out, so it is never called a duplicate.
+ * An item assigned to no one yet is no one's part.
+ */
+export function ownParts(a: Pick<Item, 'title'> & Partial<Pick<Item, 'companyId' | 'assignedTo'>>, b: Pick<Item, 'title'> & Partial<Pick<Item, 'companyId' | 'assignedTo'>>): boolean {
+  const ka = assigneeKey({ companyId: a.companyId ?? null, assignedTo: a.assignedTo ?? null });
+  const kb = assigneeKey({ companyId: b.companyId ?? null, assignedTo: b.assignedTo ?? null });
+  return !!ka && !!kb && ka !== kb && sameTitle(a.title, b.title);
+}
 
 /**
  * The open items in the same location that may be the same work as this one, closest first. A
  * draft with no title yet matches nothing.
  */
-export function closeMatches<T extends Matchable>(item: Pick<Item, 'locationId' | 'title' | 'description'> & { id?: string }, items: T[], most = 5): { item: T; score: number }[] {
+export function closeMatches<T extends Matchable>(
+  item: Pick<Item, 'locationId' | 'title' | 'description'> & Partial<Pick<Item, 'companyId' | 'assignedTo'>> & { id?: string },
+  items: T[],
+  most = 5,
+): { item: T; score: number }[] {
   if (!item.locationId || item.title.trim() === '') return [];
   return items
-    .filter((i) => i.id !== item.id && i.locationId === item.locationId && i.status === 'open' && i.title.trim() !== '')
+    .filter((i) => i.id !== item.id && i.locationId === item.locationId && i.status === 'open' && i.title.trim() !== '' && !ownParts(item, i))
     .map((i) => ({ item: i, score: likeness(item, i) }))
     .filter((m) => m.score >= CLOSE)
     .sort((a, b) => b.score - a.score)
@@ -84,7 +104,7 @@ export function closePairs<T extends Matchable>(items: T[], apart: Set<string> =
       for (let y = x + 1; y < list.length; y += 1) {
         const a = list[x]!;
         const b = list[y]!;
-        if (apart.has(pairKey(a.id, b.id))) continue;
+        if (apart.has(pairKey(a.id, b.id)) || ownParts(a, b)) continue;
         const score = likeness(a, b);
         if (score >= CLOSE) pairs.push({ a, b, score });
       }

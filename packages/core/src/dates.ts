@@ -32,6 +32,22 @@ export function daysBetween(from: string, to: string): number {
   return Math.round(toDays(to) - toDays(from));
 }
 
+/**
+ * How long an item was open, kept track of with nobody asked: from the day it was added to the day
+ * it was completed, where the phone is. "the same day it was added", "1 day after it was added",
+ * "9 days after it was added". Null when either time is missing or they are the wrong way around.
+ */
+export function openForText(addedAt: string | null | undefined, completedAt: string | null | undefined): string | null {
+  if (!addedAt || !completedAt) return null;
+  const from = new Date(addedAt);
+  const to = new Date(completedAt);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return null;
+  const days = daysBetween(dayOfDate(from), dayOfDate(to));
+  if (days < 0) return null;
+  if (days === 0) return 'the same day it was added';
+  return `${days === 1 ? '1 day' : `${days} days`} after it was added`;
+}
+
 export function addDays(ymd: string, n: number): string {
   return fromDays(toDays(ymd) + n);
 }

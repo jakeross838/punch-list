@@ -1,6 +1,7 @@
 // Keeping the list current with less work: a holdup is cleared once for every item it holds up,
 // finished work frees what was waiting on it in that room, and the same item is not written twice.
 
+import { assigneeKey } from './assignees';
 import { READY, type HoldFields, type HoldLookups } from './holds';
 import { tidyWaitingOn } from './rules';
 import { tidyTitle } from './titles';
@@ -53,9 +54,17 @@ export function renamedHoldups(items: Pick<Item, 'id' | 'waitingOn'>[], from: st
     .map((i) => ({ id: i.id, waitingOn: tidyWaitingOn(i.waitingOn.map((w) => (same(w, from) ? to : w))) }));
 }
 
-/** Open items already in the room with the same title. */
-export function duplicatesOf(title: string, locationId: string, items: Item[], selfId?: string): Item[] {
+/**
+ * Open items already in the room with the same title. assignee: who the item being written is
+ * assigned to, as a key; one assigned to someone else is that one's own part of the work (see
+ * ownParts), not the same item written twice.
+ */
+export function duplicatesOf(title: string, locationId: string, items: Item[], selfId?: string, assignee?: string | null): Item[] {
   const t = tidyTitle(title).toLowerCase();
   if (t === '') return [];
-  return items.filter((i) => i.id !== selfId && i.locationId === locationId && i.status === 'open' && tidyTitle(i.title).toLowerCase() === t);
+  return items.filter((i) => {
+    if (i.id === selfId || i.locationId !== locationId || i.status !== 'open' || tidyTitle(i.title).toLowerCase() !== t) return false;
+    const theirs = assigneeKey(i);
+    return !(assignee && theirs && theirs !== assignee);
+  });
 }

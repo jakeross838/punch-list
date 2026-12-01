@@ -4,11 +4,48 @@
 // the new location when there is one, and otherwise drops. An item already open on the list there
 // is left out. Dragging puts items where they were dropped, and the rest of that list keeps its
 // order around them.
+//
+// Copy to Another Company is the other kind of copy: the same item, in the same location, for
+// someone else, so work that takes three companies is three items, one on each company's list, each
+// completed on its own.
 
 import { hasOrder, tidyItem } from './rules';
 import { sortItems, sortKey } from './views';
 import type { ItemFields } from './rules';
 import type { Item } from './types';
+
+/**
+ * The same item for someone else: another company (with the trade it does), or someone on the team.
+ * It keeps the title, the description, the type, Priority, the added fields and what it waits on,
+ * and starts open. The visit, the time, the order and the done mark are the original's own and
+ * stay with it.
+ */
+export function copyFor(item: Item, to: { companyId: string | null; tradeId: string | null; assignedTo: string | null }): ItemFields {
+  // Ready when the original is. One that is not ready and says nothing of why starts ready.
+  const ready = item.ready || (item.waitingOn.length === 0 && item.waitingOnItems.length === 0 && item.readyBy === null);
+  return tidyItem({
+    title: item.title,
+    description: item.description,
+    tradeId: to.assignedTo ? item.tradeId : to.tradeId,
+    companyId: to.assignedTo ? null : to.companyId,
+    assignedTo: to.assignedTo,
+    kind: item.kind,
+    ready,
+    waitingOn: item.waitingOn,
+    waitingOnItems: item.waitingOnItems,
+    readyBy: item.readyBy,
+    boughtOut: false,
+    poOrCo: null,
+    status: 'open',
+    completedBy: null,
+    completedAt: null,
+    extra: item.extra,
+    unfinished: false,
+    visitId: null,
+    hours: null,
+    priority: item.priority,
+  });
+}
 
 /** A new item made by Paste or by a template, with its id made before it is saved, so copies can wait on each other. */
 export interface PlannedItem extends ItemFields {

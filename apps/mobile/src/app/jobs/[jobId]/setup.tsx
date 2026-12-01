@@ -35,6 +35,7 @@ import { troubleMessage } from '@/ai/claudeErrors';
 import { useCanReadPlans } from '@/ai/readPlans';
 import { DragList } from '@/components/DragList';
 import { CompanySheet, JobFields, LevelSheet, levelKey, LocationSheet, type LevelChoice, type Pairing } from '@/components/SetupSheets';
+import { useAddTrade } from '@/components/useAddTrade';
 import { useData } from '@/data/api';
 import {
   SheetScroll,
@@ -745,6 +746,7 @@ function AddCompanySheet({ jobId, visible, onClose }: { jobId: string; visible: 
   const feedback = useFeedback();
   const companies = data.useCompanies();
   const trades = data.useTrades();
+  const addTrade = useAddTrade();
   const jobCompanies = data.useJobCompanies(jobId);
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
@@ -959,7 +961,7 @@ function AddCompanySheet({ jobId, visible, onClose }: { jobId: string; visible: 
         }}
         onClose={() => setPicker(null)}
       />
-      <OptionPicker visible={picker === 'trade'} title="Trade" options={tradeOptions} value={tradeId} onSelect={setTradeId} onClose={() => setPicker(null)} />
+      <OptionPicker visible={picker === 'trade'} title="Trade" options={tradeOptions} value={tradeId} onSelect={setTradeId} onClose={() => setPicker(null)} add={addTrade} />
     </Sheet>
   );
 }

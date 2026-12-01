@@ -216,18 +216,20 @@ async function main(): Promise<void> {
     })();
   `);
   const tab = await context.newPage();
+  const steps: string[] = [];
   const problems: string[] = [];
+  // Each says which step it came in, so it can be found: the step after the last one that passed.
+  const during = () => `during the step after "${(steps.at(-1) ?? 'start').slice(0, 60)}"`;
   tab.on('console', (m) => {
-    if (m.type() === 'error') problems.push(`console: ${m.text()}`);
+    if (m.type() === 'error') problems.push(`console, ${during()}: ${m.text()}`);
   });
-  tab.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+  tab.on('pageerror', (e) => problems.push(`page error, ${during()}: ${e.message}`));
   tab.on('response', (r) => {
     if (r.status() >= 400) problems.push(`HTTP ${r.status()} ${r.url()}`);
   });
 
   const app = tab.frameLocator('iframe');
   const shot = async (name: string) => tab.screenshot({ path: join(shots, `${name}.png`) });
-  const steps: string[] = [];
   // E2E_ONLY=new walks only the steps for what is new, on fresh sample data: a quick check.
   // E2E_ONLY=latest walks only the last round's steps (Round 5: ready for any builder).
   const only = process.env.E2E_ONLY;
@@ -353,7 +355,7 @@ async function main(): Promise<void> {
       await app.getByTestId('item-item-16').waitFor();
       await settle();
     });
-    await step('an item edits in place: Ready is a checkbox, Not Ready picks the task to be done first', async () => {
+    await step('an item edits in place: Ready is a checkbox, Not Ready asks what it is waiting on', async () => {
       await app.getByTestId('item-item-1').click();
       await app.getByTestId('mark-complete').waitFor();
       // It waits on the range backsplash: the task, and the company doing it.
@@ -366,7 +368,23 @@ async function main(): Promise<void> {
       await app.getByTestId('not-ready-box').waitFor();
       await settle(700);
       if ((await app.getByTestId('not-ready-done').last().getAttribute('aria-disabled')) !== 'true') throw new Error('Done should wait for a choice');
-      // This location's tasks come first; the owner is for what is not a task on the list.
+      // One question, and the plain answers first.
+      await app.getByTestId('not-ready-question').getByText('What is it waiting on?', { exact: true }).waitFor();
+      if ((await app.getByText('What has to be done first? Usually one task.').count()) !== 0) throw new Error('Not Ready still asks the old question');
+      // Anything else is typed: it is added, ticked, and offered from then on.
+      await app.getByTestId('waiting-search').last().fill('tile delivery');
+      await app.getByTestId('waiting-add-typed').getByText('Add “Tile delivery”').waitFor();
+      await app.getByTestId('waiting-add-typed').click();
+      if ((await app.getByTestId('waiting-Tile delivery').getAttribute('aria-checked')) !== 'true') throw new Error('The typed answer was not picked');
+      if ((await app.getByTestId('not-ready-done').last().getAttribute('aria-disabled')) === 'true') throw new Error('A typed answer should be enough for Done');
+      await app.getByTestId('waiting-Tile delivery').click();
+      // The search finds an item anywhere on the job, by its title or its company.
+      await app.getByTestId('waiting-search').last().fill('volcano');
+      await app.getByTestId('waiting-task-item-25').waitFor();
+      if ((await app.getByTestId('not-ready-box').getByText('Install pendant lights').count()) !== 0) throw new Error('The search did not narrow the items');
+      await app.getByTestId('waiting-search').last().fill('');
+      await app.getByTestId('not-ready-box').getByText('Install pendant lights').waitFor();
+      // The other items in this location; the owner is for what is not an item on the list.
       await app.getByTestId('waiting-task-item-25').click();
       await app.getByTestId('waiting-Owner').click();
       // When it should be ready, if known: the company sees it on its list and its page.
@@ -425,7 +443,8 @@ async function main(): Promise<void> {
       }
       await app.getByTestId('mark-complete').click();
       await app.getByTestId('reopen').waitFor();
-      await app.getByText(/By Jake Ross on/).waitFor();
+      // Who and when, and how long it was open, with nobody asked.
+      await app.getByText(/By Jake Ross on [A-Z][a-z]+ \d+, (\d+ days?|the same day) (after )?it was added/).waitFor();
       await settle(300);
       await shot('09c-item-complete');
       await app.getByTestId('back').last().click();
@@ -575,9 +594,16 @@ async function main(): Promise<void> {
       await app.getByTestId('no-photo').click();
       await app.getByTestId('field-title').waitFor();
       await settle(800);
+      // The two fields say what they are, and with nothing typed the form offers what is common
+      // in this kind of room, each with who it would go to.
+      await app.getByText('Title', { exact: true }).last().waitFor();
+      await app.getByText('Description', { exact: true }).last().waitFor();
+      await app.getByTestId('title-suggestions-heading').getByText('Common in Kitchens', { exact: true }).waitFor();
+      await app.getByTestId('title-suggestions').getByText('Install faucet', { exact: true }).waitFor();
       await shot('13-new-item');
       await app.getByTestId('field-title').fill('adj');
       await app.getByTestId('title-suggestions').waitFor();
+      if ((await app.getByTestId('title-suggestions-heading').count()) !== 0) throw new Error('The common titles stayed up while typing');
       await settle(300);
       await shot('14-title-suggestions');
       await app.getByTestId('suggestion-0').click();
@@ -801,7 +827,8 @@ async function main(): Promise<void> {
       await settle(700);
       await shot('27e-add-to-item');
       await app.getByTestId('add-to-item').click();
-      await app.getByRole('button', { name: 'Touch up paint', exact: true }).click();
+      // In the picker: the draft behind it offers the same title as a common one.
+      await app.getByTestId('picker').getByRole('button', { name: 'Touch up paint', exact: true }).click();
       await app.getByText('Added the photo to Touch up paint').waitFor();
       await app.getByTestId('shutter').waitFor();
       if ((await app.getByTestId('camera-last').count()) !== 0) throw new Error('The camera still offers the draft that went on another item');
@@ -2537,6 +2564,35 @@ async function main(): Promise<void> {
       await app.getByTestId('item-photo').waitFor();
       await settle(600);
       await shot('99zi-sample-item');
+      // Work that takes another company too: Copy to Another Company gives that company the same
+      // item as its own, photo and all, and neither is called a duplicate of the other.
+      await seen('item-more').click();
+      await app.getByTestId('item-copy-to').waitFor();
+      await settle(350);
+      await app.getByTestId('item-copy-to').click();
+      await app.getByTestId('picker').waitFor();
+      await settle(600);
+      await shot('99zi2-copy-to');
+      // Sample Cabinets has it already: everyone else is offered.
+      if ((await app.getByTestId('picker').getByRole('button', { name: 'Sample Cabinets' }).count()) !== 0) throw new Error('Copy To offers the company that already has it');
+      await app.getByTestId('picker').getByRole('button', { name: 'Sample Electric' }).last().click();
+      await app.getByText('Copied to Sample Electric. They have it as their own item.').waitFor();
+      await app.getByTestId('back').last().click();
+      const doors = app.getByTestId(/^item-/).filter({ hasText: 'Adjust cabinet door' }).filter({ visible: true });
+      await doors.nth(1).waitFor();
+      if ((await doors.count()) !== 2) throw new Error(`The kitchen has ${await doors.count()} of the copied item, not 2`);
+      // Each under its own company, each with the photo: the copy has no comments of its own.
+      if ((await doors.getByTestId(/^add-photo-/).count()) !== 0) throw new Error('The copy came without its photo');
+      const copied = doors.filter({ hasNotText: '2' });
+      await copied.waitFor();
+      await settle(500);
+      await shot('99zi3-copied');
+      await copied.click();
+      await app.getByTestId('item-photo').last().waitFor();
+      await seen('pick-assigned').getByText('Sample Electric').waitFor();
+      await settle(700);
+      if ((await app.getByTestId('duplicate-note').filter({ visible: true }).count()) !== 0) throw new Error('The copy is called a duplicate');
+      await shot('99zi4-the-copy');
       await app.getByTestId('back').last().click();
       await app.getByTestId('back').last().click();
       await settle(500);

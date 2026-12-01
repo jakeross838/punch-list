@@ -11,6 +11,7 @@ export * from './waitingOn';
 export * from './views';
 export * from './marks';
 export * from './crop';
+export * from './photoFiles';
 export * from './titles';
 export * from './forms';
 export * from './lists';

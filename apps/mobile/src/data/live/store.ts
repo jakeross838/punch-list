@@ -6,6 +6,7 @@
 import { randomUUID } from 'expo-crypto';
 import { DEFAULT_FORM, DEFAULT_VIEW, KINDS, readViewSettings, type FormSettings, type ItemKind, type Org, type Person } from '@punch/core';
 import type { State } from '../engine';
+import { photoHere } from '../photoFiles';
 import {
   rowToComment,
   rowToCompany,
@@ -46,11 +47,12 @@ const LISTS = {
   items: { sql: 'SELECT * FROM items ORDER BY job_id, number IS NULL, number, created_at', map: rowToItem },
   photos: {
     sql: 'SELECT p.*, f.uri AS local_uri FROM photos p LEFT JOIN photo_files f ON f.id = p.id ORDER BY p.item_id, p.sort_order',
-    map: (r: Row) => rowToPhoto(r, typeof r.local_uri === 'string' ? r.local_uri : ''),
+    // The picture's address in the photos folder as it is today: the phone moves the folder with every update.
+    map: (r: Row) => rowToPhoto(r, typeof r.local_uri === 'string' ? photoHere(r.local_uri) : ''),
   },
   plans: {
     sql: 'SELECT s.*, f.uri AS local_uri FROM plan_sheets s LEFT JOIN photo_files f ON f.id = s.id ORDER BY s.job_id, s.sort_order',
-    map: (r: Row) => rowToPlanSheet(r, typeof r.local_uri === 'string' ? r.local_uri : ''),
+    map: (r: Row) => rowToPlanSheet(r, typeof r.local_uri === 'string' ? photoHere(r.local_uri) : ''),
   },
   visits: { sql: 'SELECT * FROM visits ORDER BY start_date', map: rowToVisit },
   sends: { sql: 'SELECT * FROM list_sends ORDER BY sent_at', map: rowToListSend },

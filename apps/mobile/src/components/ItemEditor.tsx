@@ -1,7 +1,9 @@
 // One simple form for an item, the same when making one and when looking at one later. Up front:
-// the title (typing offers the standard titles, and picking one fills in who it is assigned to), the
-// description, the location, Assigned To (a company, or someone on your team) and Ready as a
-// checkbox. Everything else waits under
+// the title and the description, each with its name over it. The title offers the titles the
+// company knows (its standard list, and wording already used on any of its jobs): while the title
+// is blank, the ones used most in this kind of room, to pick with a tap; then whatever matches the
+// typing. Picking one fills in who it is assigned to. Then the location, Assigned To (a company, or
+// someone on your team) and Ready as a checkbox. Everything else waits under
 // Details, with a line saying what is in it: priority, how long it takes, the type (Deficiency,
 // Incomplete or Additional, with its order only for additional work) and the added fields. The trade is not asked
 // for: it follows the company's trade on the job. On an item that already exists, every change saves
@@ -18,6 +20,7 @@ import {
   formShows,
   hoursText,
   isAssigned,
+  knownTitles,
   personOfKey,
   itemNumberLabel,
   KIND_HINTS,
@@ -28,10 +31,12 @@ import {
   ORDER_LABELS,
   ORDER_TYPES,
   readOrder,
-  suggestTitles,
+  ROOM_KIND_LABELS,
+  roomKind,
   tidyTitle,
   TITLE_MAX,
-  tradeForTitle,
+  titleChoices,
+  tradeForKnownTitle,
   usualHours,
   vagueTitle,
   writeOrder,
@@ -42,7 +47,7 @@ import {
   type OrderType,
   type TitleSuggestion,
 } from '@punch/core';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, StyleSheet, TextInput, View } from 'react-native';
 import { colors, fieldFont, layout, type as typeScale } from '@/constants/theme';
 import { useData } from '@/data/api';
@@ -50,6 +55,7 @@ import { afterSheets, haptic, Icon, ListLabeledField, ListRow, ListSection, List
 import { HoursField } from './HoursField';
 import { ExtraFields, useFormOptions, type ItemDraft } from './ItemForm';
 import { ReadyRow } from './ReadyRow';
+import { useAddTrade } from './useAddTrade';
 import { useSameWork } from './useSameWork';
 import { useStandardTitle } from './useStandardTitle';
 import { useWaitsOn, waitsOnText } from './useWaitsOn';
@@ -129,6 +135,7 @@ export function ItemEditor({
   // A company typed in on the walk: its trade is asked next, then it is made and picked.
   const [newCompany, setNewCompany] = useState('');
   const trades = data.useTrades();
+  const addTrade = useAddTrade();
   const companies = data.useCompanies();
   const locations = data.useLocations(jobId);
   const [titleFocused, setTitleFocused] = useState(false);
@@ -136,8 +143,19 @@ export function ItemEditor({
   const [open, setOpen] = useState(false);
 
   const shows = (field: FormField) => formShows(settings, field);
-  const suggestions = titleFocused ? suggestTitles(value.title, titles, items, 4) : [];
   const roomLabel = options.roomLabel(value.locationId);
+  // The titles the company knows: its standard list, and the wording on the items of all its jobs.
+  const allItems = data.useAllItems();
+  const allLocations = data.useAllLocations();
+  const known = useMemo(() => {
+    const kinds = new Map(allLocations.map((l) => [l.id, roomKind(l.label)]));
+    return knownTitles(titles, allItems, (id) => kinds.get(id) ?? null);
+  }, [titles, allItems, allLocations]);
+  const kind = roomLabel ? roomKind(roomLabel) : null;
+  // While the title is blank, the usual work for this kind of room stays on offer, typing or not, so
+  // nothing moves under a finger; once there is a title, what matches it shows while it is typed.
+  const nothingTyped = value.title.trim() === '';
+  const suggestions = locked || !(nothingTyped || titleFocused) ? [] : titleChoices(value.title, known, { kind, limit: 5 });
   const assignee = options.assigneeName(value);
 
   // A field the rules need always shows, even when Item Form setup turned it off, and so does one
@@ -181,7 +199,7 @@ export function ItemEditor({
     const title = tidyTitle(value.title);
     set({
       title,
-      ...(!isAssigned(value) ? fillFrom(tradeForTitle(title, titles)) : {}),
+      ...(!isAssigned(value) ? fillFrom(tradeForKnownTitle(title, known)) : {}),
     });
   }
 
@@ -189,7 +207,18 @@ export function ItemEditor({
   const titleProblem = problem('title');
   const first = photos?.[0];
   // The same work in this location already: one on the lists first, then a draft.
-  const same = useSameWork({ jobId, itemId, title: value.title, description: value.description, locationId: value.locationId, typing: titleFocused, ask: askClaude, photoUri: photoUri ?? first?.uri ?? null });
+  const same = useSameWork({
+    jobId,
+    itemId,
+    title: value.title,
+    description: value.description,
+    locationId: value.locationId,
+    companyId: value.companyId,
+    assignedTo: value.assignedTo,
+    typing: titleFocused,
+    ask: askClaude,
+    photoUri: photoUri ?? first?.uri ?? null,
+  });
   const twin = same?.twin;
   // The standard title for what was typed, and a title too vague to send a company.
   const standard = useStandardTitle(value.title, titleFocused, askClaude);
@@ -208,7 +237,7 @@ export function ItemEditor({
 
   function takeStandard(title: string) {
     haptic.selection();
-    set({ title, ...(!isAssigned(value) ? fillFrom(tradeForTitle(title, titles)) : {}) });
+    set({ title, ...(!isAssigned(value) ? fillFrom(tradeForKnownTitle(title, known)) : {}) });
   }
 
   // Details: what is in it, in a line, and open on its own when something in it needs fixing.
@@ -260,6 +289,9 @@ export function ItemEditor({
             </View>
           ) : null}
           <View style={styles.textColumn}>
+            <Text variant="label" color={titleProblem ? colors.destructive : colors.secondary} style={styles.fieldName}>
+              Title
+            </Text>
             <TextInput
               value={value.title}
               onChangeText={(title) => {
@@ -283,6 +315,9 @@ export function ItemEditor({
             {shows('description') ? (
               <>
                 <View style={styles.rule} />
+                <Text variant="label" color={colors.secondary} style={styles.fieldName}>
+                  Description
+                </Text>
                 <TextInput
                   value={value.description}
                   onChangeText={(description) => set({ description }, true)}
@@ -344,6 +379,11 @@ export function ItemEditor({
           </Touchable>
         ) : null}
 
+        {suggestions.length > 0 && nothingTyped ? (
+          <Text variant="label" color={colors.secondary} style={styles.suggestionsHeading} testID="title-suggestions-heading">
+            {kind ? `Common in ${ROOM_KIND_LABELS[kind]}` : 'Used Most'}
+          </Text>
+        ) : null}
         {suggestions.length > 0 ? (
           <View style={styles.suggestions} testID="title-suggestions">
             {suggestions.map((s, i) => {
@@ -547,6 +587,7 @@ export function ItemEditor({
         }}
         onClose={() => setPicker(null)}
         footer={`What ${newCompany || 'the company'} does. It is kept with the company for every job.`}
+        add={addTrade}
       />
     </>
   );
@@ -559,6 +600,8 @@ const styles = StyleSheet.create({
   badge: { position: 'absolute', right: 4, bottom: 4, minWidth: 24, height: 18, paddingHorizontal: 5, backgroundColor: 'rgba(19, 32, 40, 0.78)', alignItems: 'center', justifyContent: 'center' },
   addPhoto: { height: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   textColumn: { flex: 1, minWidth: 0, gap: 0, paddingTop: 2 },
+  fieldName: { marginBottom: 6 },
+  suggestionsHeading: { marginHorizontal: layout.margin + 4, marginTop: 14, marginBottom: -2 },
   title: { ...fieldFont('title2'), minHeight: 28, padding: 0, color: colors.label, outlineWidth: 0 },
   titleProblem: { color: colors.destructive },
   rule: { height: 0, borderBottomWidth: layout.fine, borderBottomColor: colors.separator, marginTop: 10, marginBottom: 9 },

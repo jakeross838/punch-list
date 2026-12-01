@@ -78,6 +78,8 @@ export interface NewPhoto {
   marks: Mark[];
   /** A photo of the finished work. */
   done?: boolean;
+  /** What is in it, when that is already known: a copy keeps the words Claude wrote for the first. */
+  description?: string | null;
 }
 
 export type PhotoPatch = Partial<Pick<Photo, 'marks' | 'removed' | 'sortOrder'>>;

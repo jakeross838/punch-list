@@ -76,7 +76,7 @@ var HELP = [
     id: "item-form",
     topic: "Items",
     question: "What goes on an item?",
-    answer: "A title, what is involved, the location, who it is assigned to (a company or someone on your team), and whether it is ready. Not Ready picks what it waits on: another task on the list, the owner, or anything else. Item Form, in Me, sets which fields show and adds your own."
+    answer: "A title, a description, the location, who it is assigned to (a company or someone on your team), and whether it is ready. Not Ready asks what it is waiting on: the owner, another item on the list, or anything you type. Item Form, in Me, sets which fields show and adds your own."
   },
   {
     id: "complete",
@@ -94,7 +94,7 @@ var HELP = [
     id: "waiting",
     topic: "Items",
     question: "How do I show that one item has to wait on another?",
-    answer: "On the item, turn Ready off and pick what it waits on. When that task is done, the item becomes ready by itself. Group By Waiting On, in View, shows what is holding up the most work."
+    answer: "On the item, turn Ready off and say what it is waiting on. Pick another item on the list and this one becomes ready by itself when that item is complete. Group By Waiting On, in View, shows what is holding up the most work."
   },
   {
     id: "move-copy",
@@ -103,10 +103,34 @@ var HELP = [
     answer: "In a location's list, tap Select at the top (or hold an item), tap the others, then pick Move, Copy, Assign or Complete at the bottom. Copied items can be pasted into another job."
   },
   {
+    id: "copy-to-company",
+    topic: "Items",
+    question: "What if an item takes more than one company?",
+    answer: "Give each company its own item. Open the item, tap More, then Copy to Another Company, and pick who. They get the same item as their own, with its photos, and each one is completed on its own."
+  },
+  {
+    id: "titles",
+    topic: "Items",
+    question: "Where do the suggested titles come from?",
+    answer: "From your own work. A new item offers the titles used most in that kind of room on all of your jobs, and typing narrows them down. Picking one fills in who it is assigned to. An admin can keep a standard list in Item Form, in Me."
+  },
+  {
+    id: "days-open",
+    topic: "Items",
+    question: "Does the app keep track of how long an item took?",
+    answer: "Yes, by itself. Every item keeps the day it was added and the day it was completed, and who did each. A completed item says how many days it was open, and History, on the item, has every change."
+  },
+  {
     id: "companies",
     topic: "Companies",
     question: "How do I add a company?",
     answer: "In Me, open Companies and tap Add Company. Claude can fill it in from a photo of a business card or a pasted email signature. Put it on a job in Job Setup, under Companies, with the trade it does there."
+  },
+  {
+    id: "trades",
+    topic: "Companies",
+    question: "How do I add a trade?",
+    answer: "An admin adds one where a trade is picked: on a company, in Usual Trade, type the name of the trade and tap Add. Trade Order, in Item Form, puts the trades in the order the work goes."
   },
   {
     id: "company-page",

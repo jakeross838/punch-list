@@ -1,8 +1,9 @@
-// Not ready: what has to be done first. Usually one task on the list: this location's tasks come
-// first, the search finds any task on the job, and Add a Task puts a new one on the list right
-// here. For what is not a task (the owner picking a fixture, the design team, the builder) it waits
-// on who. Ready By, when it is known, is the day it should be ready: the company sees it on its
-// list. Done keeps it; Cancel leaves the item as it was.
+// Not ready asks one thing: what is it waiting on? The plain answers come first (your own company,
+// the owner, the design team, and anything typed in the field, which is kept for next time). Under
+// them, the other items in this location: pick one and this item becomes ready by itself when that
+// one is complete. The field also finds any item on the job, and New Item puts one on the list right
+// here. Ready By, when it is known, is the day it should be ready: the company sees it on its list.
+// Done keeps it; Cancel leaves the item as it was.
 
 import { assigneeFields, assigneeName, checkItem, holdChoices, tidyItem, tidyTitle, type HoldLookups, type Item } from '@punch/core';
 import { useMemo, useState } from 'react';
@@ -21,6 +22,9 @@ export interface Waiting {
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** How many of the location's items show before Show All. */
+const SHOWN_FIRST = 6;
 
 export function NotReadyBox({
   visible,
@@ -55,8 +59,7 @@ export function NotReadyBox({
   const [who, setWho] = useState<string[]>(value.waitingOn);
   const [date, setDate] = useState<string | null>(value.readyBy);
   const [query, setQuery] = useState('');
-  const [addingWho, setAddingWho] = useState(false);
-  const [newWho, setNewWho] = useState('');
+  const [showAll, setShowAll] = useState(false);
   // A task added here: its title, and who it is assigned to, a company's id or a person's key.
   const [newTask, setNewTask] = useState<{ title: string; assignee: string | null } | null>(null);
   const [pickingAssignee, setPickingAssignee] = useState(false);
@@ -69,8 +72,7 @@ export function NotReadyBox({
     setWho(value.waitingOn);
     setDate(value.readyBy);
     setQuery('');
-    setAddingWho(false);
-    setNewWho('');
+    setShowAll(false);
     setNewTask(null);
   }
   if (!visible && opened) setOpened(false);
@@ -90,8 +92,14 @@ export function NotReadyBox({
     : [];
   // Picked tasks stay in view: the ones in another location are listed under this one's.
   const elsewhere = q ? [] : tasks.map((id) => items.find((i) => i.id === id)).filter((t): t is Item => !!t && t.locationId !== locationId);
-  const whoShown = [...extras, ...who.filter((w) => !extras.some((e) => same(e, w)))];
+  const whoAll = [...extras, ...who.filter((w) => !extras.some((e) => same(e, w)))];
+  const whoShown = q ? whoAll.filter((w) => w.toLowerCase().includes(q)) : whoAll;
   const picked = tasks.length + who.length;
+  // Typed words that are none of the choices: kept as what it waits on, and offered next time.
+  const typed = tidyTitle(query);
+  const canAdd = typed !== '' && !whoAll.some((w) => same(w, typed));
+  // The location's items: the picked ones stay in view, then the first few, then Show All.
+  const hereShown = showAll || here.length <= SHOWN_FIRST ? here : here.filter((t, i) => i < SHOWN_FIRST || tasks.includes(t.id));
 
   const toggleTask = (id: string) => {
     haptic.selection();
@@ -101,13 +109,15 @@ export function NotReadyBox({
     haptic.selection();
     setWho((list) => (list.some((x) => same(x, w)) ? list.filter((x) => !same(x, w)) : [...list, w]));
   };
-  function addWho() {
-    const label = tidyTitle(newWho);
-    if (label === '') return;
-    if (!extras.some((e) => same(e, label))) onAddChoice(label);
+  function addTyped() {
+    if (typed === '') return;
+    // A choice typed out in full is picked; anything else is added and picked.
+    const known = whoAll.find((w) => same(w, typed));
+    const label = known ?? typed;
+    if (!known && !extras.some((e) => same(e, label))) onAddChoice(label);
     if (!who.some((w) => same(w, label))) setWho((list) => [...list, label]);
-    setNewWho('');
-    setAddingWho(false);
+    haptic.selection();
+    setQuery('');
   }
   async function addTask() {
     if (!newTask) return;
@@ -130,7 +140,7 @@ export function NotReadyBox({
     const on = tasks.includes(t.id);
     const company = assigneeName(t, { companies: holds.companies, people: holds.people ?? new Map() }) ?? undefined;
     const where = t.locationId !== locationId ? holds.locations.get(t.locationId) : undefined;
-    const state = t.ready ? 'Ready' : 'Not ready';
+    const about = [company, where].filter(Boolean).join(' · ');
     return (
       <Touchable
         key={t.id}
@@ -145,9 +155,11 @@ export function NotReadyBox({
         <Checkbox checked={on} label={t.title} />
         <View style={styles.rowText}>
           <Text numberOfLines={1}>{t.title}</Text>
-          <Text variant="footnote" color={colors.secondary} numberOfLines={1}>
-            {[company, where, state].filter(Boolean).join(' · ')}
-          </Text>
+          {about ? (
+            <Text variant="footnote" color={colors.secondary} numberOfLines={1}>
+              {about}
+            </Text>
+          ) : null}
         </View>
       </Touchable>
     );
@@ -174,34 +186,76 @@ export function NotReadyBox({
       what="what it waits on"
     >
       <SheetScroll contentContainerStyle={styles.content}>
-        <Text variant="subheadline" color={colors.secondary} style={styles.lead}>
-          What has to be done first? Usually one task.
+        <Text variant="title3" style={styles.lead} testID="not-ready-question">
+          What is it waiting on?
         </Text>
         <View style={styles.search}>
-          <SearchField value={query} onChangeText={setQuery} placeholder="Search the job's tasks" testID="waiting-search" />
+          <SearchField value={query} onChangeText={setQuery} placeholder="Search or type your own" onSubmit={addTyped} testID="waiting-search" />
         </View>
 
-        {q ? (
-          <ListSection header={found.length > 0 ? `Tasks on the Job (${found.length})` : undefined}>
-            {found.length > 0 ? found.map(taskRow) : <ListRow title="No task matches" disabled />}
+        {canAdd ? (
+          <ListSection>
+            <ListRow title={`Add “${typed}”`} icon="plus" accessory="none" onPress={addTyped} testID="waiting-add-typed" />
           </ListSection>
+        ) : null}
+
+        {whoShown.length > 0 ? (
+          <ListSection>
+            {whoShown.map((w, i) => {
+              const on = who.some((x) => same(x, w));
+              return (
+                <Touchable
+                  key={w}
+                  feedback="highlight"
+                  onPress={() => toggleWho(w)}
+                  accessibilityRole="checkbox"
+                  aria-checked={on}
+                  accessibilityLabel={w}
+                  testID={`waiting-${w}`}
+                  style={[styles.row, i > 0 ? styles.rule : null]}
+                >
+                  <Checkbox checked={on} label={w} />
+                  <Text numberOfLines={1} style={styles.rowText}>
+                    {w}
+                  </Text>
+                </Touchable>
+              );
+            })}
+          </ListSection>
+        ) : null}
+
+        {q ? (
+          found.length > 0 ? (
+            <ListSection header={`On the Job (${found.length})`}>{found.map(taskRow)}</ListSection>
+          ) : null
         ) : (
           <>
-            <ListSection header={roomLabel}>
-              {here.map(taskRow)}
+            <ListSection header={`In ${roomLabel}`} footer={newTask ? undefined : 'Pick an item and this one becomes ready by itself when that item is complete.'}>
+              {hereShown.map(taskRow)}
+              {hereShown.length < here.length ? (
+                <Touchable
+                  feedback="highlight"
+                  onPress={() => setShowAll(true)}
+                  accessibilityRole="button"
+                  testID="waiting-show-all"
+                  style={[styles.row, styles.rule]}
+                >
+                  <Text color={colors.tint}>{`Show All ${here.length}`}</Text>
+                </Touchable>
+              ) : null}
               {newTask ? (
                 <View style={here.length > 0 ? styles.rule : null}>
                   <View style={styles.row}>
                     <TextInput
                       value={newTask.title}
                       onChangeText={(title) => setNewTask((t) => (t ? { ...t, title } : t))}
-                      placeholder="The task, like Install range backsplash"
+                      placeholder="The item, like Install range backsplash"
                       placeholderTextColor={colors.placeholder}
                       selectionColor={colors.tint}
                       autoFocus
                       autoCapitalize="sentences"
                       returnKeyType="done"
-                      accessibilityLabel="The task it waits on"
+                      accessibilityLabel="The item it waits on"
                       testID="waiting-task-title"
                       style={styles.input}
                     />
@@ -241,7 +295,7 @@ export function NotReadyBox({
                   style={[styles.row, here.length > 0 ? styles.rule : null]}
                 >
                   <Icon name="plus" size={15} color={colors.tint} weight="semibold" />
-                  <Text color={colors.tint}>Add a Task</Text>
+                  <Text color={colors.tint}>New Item</Text>
                 </Touchable>
               )}
             </ListSection>
@@ -254,56 +308,11 @@ export function NotReadyBox({
           </>
         )}
 
-        <ListSection header="Not on the List" footer="Something still to come, like the owner's decision.">
-          {whoShown.map((w, i) => {
-            const on = who.some((x) => same(x, w));
-            return (
-              <Touchable
-                key={w}
-                feedback="highlight"
-                onPress={() => toggleWho(w)}
-                accessibilityRole="checkbox"
-                aria-checked={on}
-                accessibilityLabel={w}
-                testID={`waiting-${w}`}
-                style={[styles.row, i > 0 ? styles.rule : null]}
-              >
-                <Checkbox checked={on} label={w} />
-                <Text numberOfLines={1} style={styles.rowText}>
-                  {w}
-                </Text>
-              </Touchable>
-            );
-          })}
-          {addingWho ? (
-            <View style={[styles.row, styles.rule]}>
-              <TextInput
-                value={newWho}
-                onChangeText={setNewWho}
-                onSubmitEditing={addWho}
-                placeholder="Company or person"
-                placeholderTextColor={colors.placeholder}
-                selectionColor={colors.tint}
-                autoFocus
-                autoCapitalize="words"
-                returnKeyType="done"
-                accessibilityLabel="Someone else it is waiting on"
-                testID="waiting-new"
-                style={styles.input}
-              />
-              <Touchable feedback="opacity" onPress={addWho} accessibilityRole="button" testID="waiting-add" style={styles.textButton}>
-                <Text weight="600" color={colors.tint}>
-                  Add
-                </Text>
-              </Touchable>
-            </View>
-          ) : (
-            <Touchable feedback="highlight" onPress={() => setAddingWho(true)} accessibilityRole="button" testID="waiting-other" style={[styles.row, styles.rule]}>
-              <Icon name="plus" size={15} color={colors.tint} weight="semibold" />
-              <Text color={colors.tint}>Someone Else</Text>
-            </Touchable>
-          )}
-        </ListSection>
+        {q && !canAdd && whoShown.length === 0 && found.length === 0 ? (
+          <ListSection>
+            <ListRow title="Nothing matches" disabled />
+          </ListSection>
+        ) : null}
 
         <ListSection footer="If you know. The company sees it on its list.">
           <ListRow title="Ready By" titleLines={1} right={<DateField value={date} onChange={setDate} label="Ready By" testID="not-ready-by" />} />
@@ -327,7 +336,7 @@ export function NotReadyBox({
 
 const styles = StyleSheet.create({
   content: { paddingBottom: 48 },
-  lead: { marginHorizontal: layout.inset, marginTop: 4, marginBottom: 10 },
+  lead: { marginHorizontal: layout.inset, marginTop: 6, marginBottom: 12 },
   search: { marginHorizontal: layout.margin, marginBottom: 14 },
   row: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: layout.rowPadding, backgroundColor: colors.cell },
   rule: { borderTopWidth: layout.hairline, borderTopColor: colors.separator },

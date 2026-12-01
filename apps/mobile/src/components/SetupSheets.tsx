@@ -9,6 +9,7 @@ import { router } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, type TextInput } from 'react-native';
 import { useData } from '@/data/api';
+import { useAddTrade } from './useAddTrade';
 import { afterSheets, haptic, ListLabeledField, ListRow, ListSection, ListTextField, OptionPicker, Sheet, SheetScroll, useFeedback, useSaveOnLeave } from '@/ui';
 
 const oneLine = (text: string) => text.trim().replace(/\s+/g, ' ');
@@ -281,6 +282,7 @@ export function CompanySheet({ jobId, pairing, visible, onClose }: { jobId: stri
   const feedback = useFeedback();
   const companies = data.useCompanies();
   const trades = data.useTrades();
+  const addTrade = useAddTrade();
   const jobCompanies = data.useJobCompanies(jobId);
   const items = data.useItems(jobId);
   const company = companies.find((c) => c.id === pairing?.companyId);
@@ -390,6 +392,7 @@ export function CompanySheet({ jobId, pairing, visible, onClose }: { jobId: stri
         value={tradeId}
         onSelect={setTradeId}
         onClose={() => setPicking(false)}
+        add={addTrade}
       />
     </Sheet>
   );

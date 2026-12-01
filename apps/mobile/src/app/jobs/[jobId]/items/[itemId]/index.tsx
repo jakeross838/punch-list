@@ -8,18 +8,23 @@
 // checking them sitting down after a walk: Next puts a draft that has everything it needs on the
 // lists. Opened from the camera on a walk, Done goes back to the camera. A draft whose photo is of
 // something already on the list can put the photo on that item instead. More makes it a priority or
-// copies it.
+// copies it; Copy to Another Company makes the same item, photos and all, for someone else, so work
+// that takes three companies is three items, one on each one's list.
 
 import {
+  assigneeFields,
+  assigneeKey,
   checkItem,
   commentAuthor,
   complete,
+  copyFor,
   featureOn,
   hoursText,
   itemComments,
   itemNumberLabel,
   kindText,
   missingText,
+  openForText,
   remove,
   reopen,
   restore,
@@ -43,7 +48,7 @@ import { draftFill, isFilling, useDraftFill } from '@/components/draftFill';
 import { DoneCheckLine } from '@/components/DoneCheck';
 import { ItemEditor, type EditorSet } from '@/components/ItemEditor';
 import { itemStatus } from '@/components/ItemRow';
-import { EDITABLE, fieldsOf, sameValue, type ItemDraft } from '@/components/ItemForm';
+import { EDITABLE, fieldsOf, sameValue, useFormOptions, type ItemDraft } from '@/components/ItemForm';
 import { MarkupEditor } from '@/components/MarkupEditor';
 import type { Picture } from '@/components/cropPicture';
 import { useFillIn } from '@/components/useFillIn';
@@ -222,6 +227,9 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
   const [viewing, setViewing] = useState<Photo | null>(null);
   const [marking, setMarking] = useState<Photo | null>(null);
   const [moving, setMoving] = useState(false);
+  // Copy to Another Company: who gets the copy.
+  const [copyingTo, setCopyingTo] = useState(false);
+  const options = useFormOptions(jobId, item.locationId);
   const fromCamera = from === 'camera';
 
   const photo: Photo | undefined = photos[Math.min(shown, photos.length - 1)];
@@ -322,6 +330,38 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
     else router.back();
   }
 
+  /**
+   * The same item for someone else: another company, or someone on the team. Its photos go with
+   * it, marks and all, each as the copy's own picture; a photo of the finished work stays behind.
+   */
+  async function copyTo(key: string) {
+    live.flush();
+    const to = assigneeFields(key);
+    const name = options.assigneeName(to) ?? 'them';
+    try {
+      const fields = copyFor(item, { ...to, tradeId: to.companyId ? options.tradeFor(to.companyId, null) : null });
+      const id = await data.createItem({ ...fields, jobId, locationId: item.locationId, source: 'copy' });
+      // A company not on the job yet joins it, for its usual trade, as it does when an item is assigned to it.
+      const usual = to.companyId ? companies.find((c) => c.id === to.companyId)?.defaultTradeId : null;
+      if (to.companyId && usual && !options.jobCompanies.some((jc) => jc.companyId === to.companyId)) void data.addCompanyToJob(jobId, to.companyId, usual).catch(() => undefined);
+      // Only pictures that are on this phone can be copied.
+      const pictures = photos.filter((p) => !p.removed && !p.done && p.uri !== '');
+      let photosCame = true;
+      if (pictures.length > 0) {
+        try {
+          await data.addPhotos(pictures.map((p) => ({ jobId, itemId: id, uri: p.uri, width: p.width, height: p.height, marks: p.marks, description: p.description })));
+        } catch {
+          photosCame = false;
+        }
+      }
+      haptic.success();
+      feedback.toast({ message: photosCame ? `Copied to ${name}. They have it as their own item.` : `Copied to ${name}, without its photos. Add them on the copy.` });
+    } catch (e) {
+      haptic.warning();
+      feedback.toast({ message: e instanceof Error && e.message ? e.message : 'It was not copied. Try again.' });
+    }
+  }
+
   const who = people.find((p) => p.id === item.completedBy)?.name ?? 'Someone';
   const companyName = companies.find((c) => c.id === item.companyId)?.name;
   function draftDetail() {
@@ -330,9 +370,15 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
     if (missing) return `${missing.replace(/^Needs/, 'Add')} to put it on the lists.`;
     return `Check it over, then tap ${stepping && nextUnfinished ? 'Next' : 'Done'} to put it on the lists.`;
   }
+  /** Who completed it and when, and how long it was open: the dates keep track on their own. */
+  function completeDetail() {
+    if (!item.completedAt) return undefined;
+    const open = openForText(item.createdAt, item.completedAt);
+    return `By ${who} on ${dayOf(item.completedAt)}${open ? `, ${open}` : ''}`;
+  }
   const status: { icon: IconName; color: string; line: string; detail?: string } | null =
     item.status === 'complete'
-      ? { icon: 'checkmark.circle.fill', color: colors.tint, line: 'Complete', detail: item.completedAt ? `By ${who} on ${dayOf(item.completedAt)}` : undefined }
+      ? { icon: 'checkmark.circle.fill', color: colors.tint, line: 'Complete', detail: completeDetail() }
       : item.status === 'removed'
         ? { icon: 'trash', color: colors.quiet, line: 'Removed from the list', detail: 'It stays in the history.' }
         : item.unfinished
@@ -436,6 +482,17 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
             },
             testID: 'item-copy',
           },
+          // Work that takes more than one company: each gets its own item.
+          ...(item.status === 'open' && !item.unfinished
+            ? [
+                {
+                  label: 'Copy to Another Company',
+                  icon: 'copy' as IconName,
+                  onPress: () => setCopyingTo(true),
+                  testID: 'item-copy-to',
+                },
+              ]
+            : []),
         ],
       },
       ...(item.status !== 'removed' ? [{ actions: [{ label: 'Remove from List', icon: 'trash' as IconName, destructive: true, onPress: () => void removeItem(), testID: 'remove' }] }] : []),
@@ -645,6 +702,18 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
         }}
         onClose={() => setMoving(false)}
         footer="The photo goes on the item you pick, and this draft comes off the list."
+      />
+      <OptionPicker
+        visible={copyingTo}
+        title="Copy To"
+        options={options.assigneeOptions.filter((o) => o.value !== assigneeKey(item))}
+        value={null}
+        onSelect={(key) => {
+          // The picker slides away first.
+          afterSheets(() => void copyTo(key));
+        }}
+        onClose={() => setCopyingTo(false)}
+        footer="They get the same item as their own, with its photos. Each one is completed on its own."
       />
     </Page>
   );

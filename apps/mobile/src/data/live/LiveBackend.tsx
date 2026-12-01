@@ -34,7 +34,7 @@ import {
 } from '../powersync/supabase';
 import { rowToItemHistory, rowToJobActivity } from '../rows';
 import { db } from './db';
-import { BUCKET, deletePhotoFiles, photosWaiting, startPhotos, stopPhotos } from './photos';
+import { BUCKET, deletePhotoFiles, PHOTOS_WAITING, photosWaiting, startPhotos, stopPhotos } from './photos';
 import { changed, hideJob, loadEverything, reset, save, sessionEmail, setNewAccount, setSessionEmail, store, WATCHED_TABLES } from './store';
 
 type Row = Record<string, unknown>;
@@ -320,7 +320,7 @@ const liveApi: DataApi = makeApi(keeper, {
     const status = useStatus();
     const s = useSyncExternalStore(store.subscribe, store.get, store.get);
     const { data: queue } = useQuery<Row>('SELECT count(*) AS n FROM ps_crud');
-    const { data: photos } = useQuery<Row>('SELECT count(*) AS n FROM photo_files WHERE uploaded = 0');
+    const { data: photos } = useQuery<Row>(PHOTOS_WAITING);
     const { data: refused } = useQuery<Row>('SELECT id, table_name, op, error, at FROM rejected_changes ORDER BY at DESC LIMIT 20');
     return useMemo(
       (): SyncInfo => ({
