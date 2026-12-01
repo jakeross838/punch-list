@@ -443,7 +443,7 @@ Jake passed on eight things from the second person's first weeks with the app, o
 
 - **Help** has four new answers (an item that takes more than one company, where the suggested titles come from, how long an item took, adding a trade) and says what Not Ready asks now.
 - **Checked:** 439 unit tests (29 new), both type checks, lint, the functions' files, and the walk through the preview both ways, with new steps for the named fields and the common titles, the one question on Not Ready and a typed answer, the days on a completed item, and a copy for another company with its photo.
-- **Not in a build yet.** These are on `main`; the next build is 19.
+- **Not in a build yet.** These are on `main`. Jake said yes to build 19 the same day; it waits on a sign in, because the release keys went with the build workspace (`setup.md`, What a release needs when the build workspace is new) and neither of his browsers was signed in to Expo or App Store Connect. The fix for the photos is checked by its unit tests and by reading the code; it has not been seen on a phone, so the second person's drafts are the first thing to look at when build 19 is installed.
 
 ## Rounds 3 to 5 (rebuilt on 8 November 2026)
 
