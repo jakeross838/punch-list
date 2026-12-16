@@ -238,3 +238,42 @@ The build workspace does not last. On 1 December it had been replaced since buil
 - **Apple:** `local/secrets/apple.env` with `EXPO_ASC_API_KEY_PATH` (the `.p8` key file), `EXPO_ASC_KEY_ID` (in the key file's name) and `EXPO_ASC_ISSUER_ID`. The Issuer ID is on App Store Connect, Users and Access, Integrations, App Store Connect API, over the list of keys. The key file cannot be downloaded from Apple a second time: Jake has the only other copy.
 - `local/asc/build-state.mjs` is a few lines that ask App Store Connect for a build's state with the same key (`/v1/builds` for the app, then each build's `buildBetaDetail`), written again when needed; `tools/upload-testflight.mjs` says when the upload is done. A build is out when Apple shows it `VALID` and `IN_BETA_TESTING` and the Ross Built group lists it.
 - The lists read from Buildertrend (`local/<job>-import-<date>.json`) went too, and with them the earlier list that Bringing a loaded job up to date compares with. Before the first job is brought up to date again, that earlier list has to be made again from the job itself (what each item's history marked `import` last set), and nothing does that yet.
+
+## Clearing a job's list, and putting it back (16 December 2026)
+
+The app has no way to take a whole list off a job, so when Jake asked for one job's list to be cleared it was done on the database, with his say so, by the statement below. It is the app's own Remove for every item at once: items are never deleted (`items_never_delete`), only marked removed, so a cleared list can be put back.
+
+```sql
+update public.items set status = 'removed'
+where job_id = '<the job>' and status <> 'removed';
+```
+
+- **One statement, on purpose.** The database's rules for an item that stops being open (`items_release` lets go of whatever waited on it) run once the whole statement is done. By then nothing on the job is open, so nothing is let go and every item keeps what it waits on. Item by item, the ones waiting on a removed item would have been made ready on the way.
+- **What the database changes by itself:** who completed an item and when are emptied when it stops being complete. The item's history keeps both, with the status it had, all at the one time of the statement and with no person (it reads as Someone in Activity).
+- **Nothing else changes:** read a fingerprint of every item without `status`, `completed_at`, `completed_by` and `updated_at` before and after; it is the same.
+- **Write down the time it ran** (`select now()` in the same statement), to the microsecond. Putting back goes by it.
+
+To put the list back as it was, with the time the clearing ran:
+
+```sql
+with was as (
+  select h.item_id,
+    max(h.before) filter (where h.field = 'status') as status,
+    max(h.before) filter (where h.field = 'completed_at') as completed_at,
+    max(h.before) filter (where h.field = 'completed_by') as completed_by
+  from public.item_history h
+  where h.job_id = '<the job>' and h.at = '<the time it ran>' and h.person_id is null
+  group by h.item_id
+  having max(h.after) filter (where h.field = 'status') = 'removed'
+)
+update public.items i
+set status = w.status, completed_at = w.completed_at::timestamptz, completed_by = w.completed_by::uuid
+from was w
+where i.id = w.item_id and i.status = 'removed';
+```
+
+- It puts back only the items that statement removed, each open or complete as it was, with who completed it and when. Items removed before stay removed, and a second run changes nothing.
+- **What does not come back:** a company's confirmation of an item (`confirmed_at`), which the database takes back whenever an item is opened again. Items made since the clearing stay, with their own numbers.
+- **Rehearsed** on a local copy of the made up test job (600 items, with 70 completed by two people on two days, 21 marked done by their company, two waiting on another item, two confirmed, two removed before and a draft): cleared, then put back, every item was as before but the two confirmations, and a second put back changed nothing.
+
+The first job's list was cleared this way on 16 December 2026 at 15:56:14.103636 UTC: `phase-1.md`, Fish cleared for a new list.

@@ -445,6 +445,20 @@ Jake passed on eight things from the second person's first weeks with the app, o
 - **Checked:** 439 unit tests (29 new), both type checks, lint, the functions' files, and the walk through the preview both ways, with new steps for the named fields and the common titles, the one question on Not Ready and a typed answer, the days on a completed item, and a copy for another company with its photo.
 - **Live the same evening,** once Jake said to put it live: build 19 is on TestFlight for the Ross Built group, from commit a1d47b4 (7 minutes to build, 3 to upload and process; Apple shows it valid and in testing, and the group has builds 15 to 19). It went out later than it could have: the release keys had gone with the build workspace, both of Jake's browsers were signed out of Expo and App Store Connect, and he was asked to sign in before the keys were looked for where they still were, in the private record of the session that first saved them (`setup.md`, What a release needs when the build workspace is new). The fix for the photos is checked by its unit tests and by reading the code; it has not been seen on a phone, so the second person's drafts are the first thing to look at in build 19. Not yet live: the `ai` function's copy of Help, which still says what it said before build 18; only Ask Claude reads it, and that is off until the Claude key is set.
 
+## Fish cleared for a new list (16 December 2026)
+
+Jake: "Can you clear all items out of fish, I want to start fresh and make a list". The list in the app was the one loaded from Buildertrend, and he wants to make his own from nothing.
+
+- **What was on it:** 764 items: 692 open, 70 complete and 2 removed on 9 November. All but three had come from Buildertrend; the three were made on the first walk on 7 November, and the job's 3 photos are from that walk. Nothing on the job had been touched since it was brought up to date on 17 November: no comment, visit, list sent or plan.
+- **What was done:** at 10:56 AM Eastern, one statement marked the 762 items that were not removed already as removed. That is the app's own Remove. The database never deletes an item, so every item, its photos and its history are still there, out of sight, and the list can be put back (`setup.md`, Clearing a job's list, and putting it back).
+- **What stayed:** the job, its 59 locations, its 36 companies, its team and the companies' pages. The second job was not touched. Nothing was written to Buildertrend, which still has its own list.
+- **Checked:** no item is open or complete and all 764 are removed. Everything else about every item is as it was: a fingerprint of each item without its status, who completed it and when, read before and after, is the same. The history has what each item was (692 open, 70 complete) and, for the 70, who completed it and when, which the database empties when an item stops being complete.
+- **In Activity** it reads as two lines, "Someone removed 692 items from the list" and "Someone removed 70 items from the list". It says Someone because it was done from the build session at Jake's word, not by a person signed in to the app.
+- **What follows from it:**
+  - The next item on the job is item 765. A job's numbers are counted once and never used twice, and the removed items keep theirs.
+  - The titles the form offers while typing come from items that are on a list (`knownTitles` leaves out removed ones). With this list off, the company's known titles are only the second job's few, until the new list grows. The standard titles (Item Form) would fill that in, and the company still has none.
+  - Bringing this job up to date from Buildertrend (`setup.md`) has never been run on a job whose items are all removed. Rehearse it on a local copy before it is ever run on this one again.
+
 ## Rounds 3 to 5 (rebuilt on 8 November 2026)
 
 The item by item list for Rounds 3 to 5 was lost when the build session ran long, so it was rebuilt from the round names, and Jake said go. Each round is built and checked the same way as Rounds 1 and 2, and any database or server change goes live only once Jake says to.
