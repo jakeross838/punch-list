@@ -938,8 +938,8 @@ async function checkEmail() {
     invite.status === 200 &&
       JSON.stringify(invited.to) === '["riley@rossbuilt.com"]' &&
       String(invited.subject) === 'You are set up on Punch List for Ross "The Best" Built' &&
-      String(invited.text).includes('https://punch-list.expo.app/start') &&
-      String(invited.html).includes('href="https://punch-list.expo.app/start"') &&
+      String(invited.text).includes('https://punch-list.expo.app/start/') &&
+      String(invited.html).includes('href="https://punch-list.expo.app/start/"') &&
       String(invited.html).includes('Ross &quot;The Best&quot; Built') &&
       String(invited.text).includes('sign in with riley@rossbuilt.com'),
     `${invite.text} ${String(invited.subject)} ${String(invited.text)}`,

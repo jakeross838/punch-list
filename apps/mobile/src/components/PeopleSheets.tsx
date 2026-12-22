@@ -4,11 +4,26 @@
 
 import { inviteEmail, isAdmin, isEmail, nameFromEmail, ROLE_HINTS, ROLE_LABELS, ROLES, SEES_LABELS, seesEveryJob, START_PAGE, type Person, type Role, type Sees } from '@punch/core';
 import { useRef, useState, type ComponentRef } from 'react';
-import { Share, type TextInput } from 'react-native';
+import { Platform, Share, type TextInput } from 'react-native';
 import { APP_NAME } from '@/constants/app';
 import { useData } from '@/data/api';
 import { composeEmail } from '@/export/compose';
 import { SheetScroll, haptic, ListRow, ListSection, ListTextField, Sheet, useFeedback } from '@/ui';
+
+/**
+ * Whether anyone can get the app yet: the Get Started page says so beside itself, and turns this on
+ * for every phone with no new build. Null when there is no signal to ask. The preview sends nothing.
+ */
+async function appIsOpen(): Promise<boolean | null> {
+  if (Platform.OS === 'web') return true;
+  try {
+    const answer = await fetch(`${START_PAGE}open.json`, { cache: 'no-store' });
+    const said = (await answer.json().catch(() => null)) as { open?: unknown } | null;
+    return said?.open === true;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Sends someone everything they need to get going: where to get the app, the email to sign in with
@@ -50,6 +65,18 @@ export function useInvite() {
     }
   };
   return async (person: Pick<Person, 'id' | 'name' | 'email'>, straight = false) => {
+    // Nobody is told to get an app they cannot get yet.
+    const open = await appIsOpen();
+    if (open !== true) {
+      haptic.warning();
+      feedback.toast({
+        message:
+          open === null
+            ? `Nothing was sent to ${person.email}. Get a signal, then tap Send Invite.`
+            : `${person.name} is added. Nothing was sent: the app is not open to everyone yet.`,
+      });
+      return;
+    }
     if (!admin || !(await data.emailReady())) return mail(person);
     if (straight) return email(person);
     feedback.actionSheet({

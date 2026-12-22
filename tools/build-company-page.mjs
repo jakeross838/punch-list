@@ -104,6 +104,8 @@ for (const [path, title] of [['privacy', 'Privacy Policy'], ['terms', 'Terms of 
   );
   put(path, plain.replace('<!--TITLE-->', title).replace('<!--BODY-->', () => body));
 }
+// The app asks this before it sends anyone to the page.
+writeFileSync(join(out, 'start', 'open.json'), JSON.stringify({ open: GET_THE_APP !== '' }));
 console.log(
   `Company page: ${(page.length / 1024).toFixed(1)} KB, station: ${(station.length / 1024).toFixed(1)} KB, owner's page: ${(owner.length / 1024).toFixed(1)} KB, talking to ${functionUrl}`,
 );

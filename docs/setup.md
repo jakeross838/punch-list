@@ -138,11 +138,11 @@ Lists and invitations can go from the app's own address through Resend, answered
 3. The `send-email` function deployed: live since 9 November (version 1), and version 2 since build 17, with the parts switched off, so a list's email no longer asks how long the work takes. Until the secrets above are there it answers that email is not set up, and the app opens Mail.
 4. The sign in codes can come from the same address: Supabase, Authentication, Emails, SMTP Settings, with Resend's SMTP details (`smtp.resend.com`, port 465, user `resend`, the key as the password).
 
-**Adding someone in one step (built 22 December 2026, not live yet).** Add Person takes an email, starts the name from it, and sends the instructions by itself: from the app's address once the steps above are done, otherwise from Mail, written and ready to send. What it waits for, in order:
+**Adding someone in one step (22 December 2026, build 23).** Add Person takes an email, starts the name from it, and sends the instructions by itself: from the app's address once the steps above are done, otherwise from Mail, written and ready to send. What it waits for, in order:
 
 1. The steps above, 1 to 4. The sign in codes are the part that matters: Supabase's own sender is only for its own team.
 2. An outside tester group on TestFlight with a public link (`POST /v1/betaGroups`, then the build added and sent to Apple's beta review with the contact, a phone number and the notes in `app-store.md`). Apple's reviewer signs in with an emailed code, so this comes after 1.
-3. The pages built with `GET_THE_APP` set to that link, the `send-email` function, and a new build.
+3. The pages built and released with `GET_THE_APP` set to that link. That is all: `start/open.json` beside the page then says the app is open, and every phone from build 23 on starts sending the instructions. Until then Add Person adds them and says nothing was sent.
 
 A company sends at most 300 emails a day from the app (`EMAILS_A_DAY` changes it); each one is counted in `email_sends`.
 

@@ -91,7 +91,7 @@ Deno.serve(async (req: Request) => {
     const { data: person } = await caller.from('people').select('name, email, active').eq('id', personId).maybeSingle();
     if (!person || !person.active) return reply({ error: 'That person is not switched on at your company' }, 404);
     to = [String(person.email)];
-    email = invitation({ person, from: me, company, app: APP, link: `${PAGES}/start` });
+    email = invitation({ person, from: me, company, app: APP, link: `${PAGES}/start/` });
   } else {
     return reply({ error: 'Say what to send: a list, or an invitation' }, 400);
   }

@@ -88,8 +88,9 @@ export function scheduleEmail(input: { job: Pick<Job, 'name' | 'address'>; from:
   return { subject: `${place} Construction Schedule`, body };
 }
 
-/** The page that gets someone going: the app, signing in, the first photo. The invitation points at it. */
-export const START_PAGE = 'https://punch-list.expo.app/start';
+/** The page that gets someone going: the app, signing in, the first photo. The invitation points at it.
+ * With the slash: the hosting answers /start itself with the company's page. */
+export const START_PAGE = 'https://punch-list.expo.app/start/';
 
 const forHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
