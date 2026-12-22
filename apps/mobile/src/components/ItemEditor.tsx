@@ -9,7 +9,8 @@
 // for: it follows the company's trade on the job. On an item that already exists, every change saves
 // as it is made. Fill In From Photo asks Claude for what is still blank. The same work already in
 // the location is pointed out (the same title at once; the same thing said another way once Claude
-// says so), and so is the standard title for what was typed, and a title too vague to send.
+// says so), and so is the standard title for what was typed, and a title too vague to send. Another
+// way of writing a title the company already uses is changed to that title, with Keep Mine.
 
 import {
   assigneeFields,
@@ -29,6 +30,7 @@ import {
   KINDS,
   kindText,
   ORDER_LABELS,
+  orderText,
   ORDER_TYPES,
   readOrder,
   ROOM_KIND_LABELS,
@@ -38,6 +40,7 @@ import {
   titleChoices,
   tradeForKnownTitle,
   usualHours,
+  usedName,
   vagueTitle,
   writeOrder,
   type FormField,
@@ -47,7 +50,7 @@ import {
   type OrderType,
   type TitleSuggestion,
 } from '@punch/core';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, StyleSheet, TextInput, View } from 'react-native';
 import { colors, fieldFont, layout, type as typeScale } from '@/constants/theme';
 import { useData } from '@/data/api';
@@ -89,6 +92,7 @@ export function ItemEditor({
   askClaude = false,
   photoUri,
   hoursNote,
+  holdsUp,
   locked = false,
   children,
 }: {
@@ -115,6 +119,8 @@ export function ItemEditor({
   photoUri?: string | null;
   /** Under How Long It Takes: who gave the time, when the company did. */
   hoursNote?: string;
+  /** Why it is a priority by itself, when other work waits on it: "Holds up 2 items". */
+  holdsUp?: string;
   /** Shown as it is, nothing in it changes: View Only. What goes under it (comments) still works. */
   locked?: boolean;
   children?: ReactNode;
@@ -140,6 +146,10 @@ export function ItemEditor({
   const locations = data.useLocations(jobId);
   const [titleFocused, setTitleFocused] = useState(false);
   const [filled, setFilled] = useState(false);
+  // A title changed to the wording already in use, to say so with a way back.
+  const [renamed, setRenamed] = useState<{ from: string; to: string } | null>(null);
+  const keepMine = useRef(new Set<string>());
+  const before = useRef(tidyTitle(value.title));
   const [open, setOpen] = useState(false);
 
   const shows = (field: FormField) => formShows(settings, field);
@@ -162,10 +172,10 @@ export function ItemEditor({
   // with something in it.
   const showAssignee = shows('company') || !!problem('companyId') || isAssigned(value);
 
-  // The order is for additional work; one already there always shows, so nothing is hidden. With
-  // types switched off neither the type nor the order shows, and what an item has of them is kept.
+  // With types on, the order is for additional work; one already there always shows, so nothing is hidden.
   const hoursOn = featureOn('hours');
-  const showPo = featureOn('types') && (value.kind === 'added_scope' || !!value.poOrCo);
+  // With types off the order is its own field, on any item and never needed.
+  const showPo = featureOn('types') ? value.kind === 'added_scope' || !!value.poOrCo : featureOn('orders');
   const showKind = shows('kind');
   // The order: a purchase order, variance purchase order or change order, and its number.
   const order = readOrder(value.poOrCo);
@@ -196,7 +206,13 @@ export function ItemEditor({
   function titleDone() {
     // Let a tap on a suggestion land before the list closes.
     setTimeout(() => setTitleFocused(false), 160);
-    const title = tidyTitle(value.title);
+    const typed = tidyTitle(value.title);
+    // Another way of writing a title the company already uses becomes that title, so the same work is
+    // called the same everywhere. Only for what was typed just now, and never against Keep Mine.
+    const used = typed !== before.current && !keepMine.current.has(typed) ? usedName(typed, known) : null;
+    const title = used ?? typed;
+    setRenamed(used ? { from: typed, to: used } : null);
+    before.current = title;
     set({
       title,
       ...(!isAssigned(value) ? fillFrom(tradeForKnownTitle(title, known)) : {}),
@@ -230,6 +246,15 @@ export function ItemEditor({
   const waitsOn = value.ready ? waits.filter((w) => !value.waitingOnItems.includes(w.id)) : [];
   const usual = hoursOn && value.hours === null && !titleFocused ? usualHours(value.title, items, titles) : null;
 
+  function keepTyped() {
+    if (!renamed) return;
+    haptic.selection();
+    keepMine.current.add(renamed.from);
+    before.current = renamed.from;
+    set({ title: renamed.from });
+    setRenamed(null);
+  }
+
   function takeWaits() {
     haptic.selection();
     set({ ready: false, waitingOnItems: [...value.waitingOnItems, ...waitsOn.map((w) => w.id)] });
@@ -248,14 +273,14 @@ export function ItemEditor({
   const summary = [
     value.priority ? 'Priority' : null,
     hoursOn && value.hours !== null ? hoursText(value.hours) : null,
-    showKind || showPo ? kindText(value) : null,
+    showKind || showPo ? kindText(value) || orderText(value.poOrCo) : null,
   ]
     .filter(Boolean)
     .join(' · ');
   const detailsOpen = open || !!detailProblem;
   const priorityRow = (
-    <ListSection footer="It goes to the top of the lists.">
-      <ListSwitchRow title="Priority" value={!!value.priority} onValueChange={(priority) => set({ priority })} testID="field-priority" />
+    <ListSection footer={holdsUp ? `${holdsUp}, so it is a priority until it is complete.` : 'It goes to the top of the lists. Anything other work waits on goes there by itself.'}>
+      <ListSwitchRow title="Priority" value={!!value.priority || !!holdsUp} onValueChange={(priority) => (holdsUp ? undefined : set({ priority }))} testID="field-priority" />
     </ListSection>
   );
 
@@ -298,7 +323,10 @@ export function ItemEditor({
                 set({ title }, true);
                 setTitleFocused(true);
               }}
-              onFocus={() => setTitleFocused(true)}
+              onFocus={() => {
+                before.current = tidyTitle(value.title);
+                setTitleFocused(true);
+              }}
               onBlur={titleDone}
               placeholder="What needs doing"
               placeholderTextColor={colors.placeholder}
@@ -322,7 +350,7 @@ export function ItemEditor({
                   value={value.description}
                   onChangeText={(description) => set({ description }, true)}
                   onBlur={() => set({ description: value.description })}
-                  placeholder="Where exactly"
+                  placeholder="Anything the title does not say"
                   placeholderTextColor={colors.placeholder}
                   selectionColor={colors.tint}
                   autoCapitalize="sentences"
@@ -360,6 +388,14 @@ export function ItemEditor({
         ) : vague ? (
           <Text variant="footnote" color={colors.secondary} style={styles.note} testID="vague-note">
             {`Say what it is, like "Fix the cabinet door": a company cannot act on "${value.title.trim()}" alone.`}
+          </Text>
+        ) : null}
+        {renamed && value.title === renamed.to ? (
+          <Text variant="footnote" color={colors.secondary} style={styles.note} testID="renamed-note">
+            {`Changed from "${renamed.from}" to match your other items.`}
+            <Text variant="footnote" weight="600" color={colors.tint} onPress={keepTyped} accessibilityRole="button" testID="renamed-keep">
+              {' Keep Mine'}
+            </Text>
           </Text>
         ) : null}
         {waitsOn.length > 0 ? (
@@ -480,7 +516,7 @@ export function ItemEditor({
             ) : null}
 
             {showPo ? (
-              <ListSection header="Order" footer="Until it has an order, it is to be quoted.">
+              <ListSection header={featureOn('types') ? 'Order' : 'Purchase or Change Order'} footer={featureOn('types') ? 'Until it has an order, it is to be quoted.' : 'Only if this item belongs to one. It prints on the company\u2019s list.'}>
                 {ORDER_TYPES.map((t) => (
                   <ListRow key={t} title={ORDER_LABELS[t]} accessory={orderType === t ? 'checkmark' : 'none'} onPress={() => pickOrder(t)} testID={`order-${t}`} />
                 ))}

@@ -4,7 +4,7 @@
 // was typed. When the marks point at more than one problem, the others are offered as drafts in the
 // same location, each with the photo. The person checks it over.
 
-import { readSuggestions, suggestContext, suggestionPatch, type ItemSuggestion, type Mark } from '@punch/core';
+import { knownTitles, readSuggestions, suggestContext, suggestionPatch, type ItemSuggestion, type Mark } from '@punch/core';
 import { useState } from 'react';
 import { askClaude, useClaudeReady } from '@/ai/claude';
 import { troubleMessage } from '@/ai/claudeErrors';
@@ -22,6 +22,7 @@ export function useFillIn(jobId: string) {
   const jobCompanies = data.useJobCompanies(jobId);
   const locations = data.useLocations(jobId);
   const settings = data.useFormSettings();
+  const allItems = data.useAllItems();
   const [busy, setBusy] = useState(false);
 
   /** The other problems on the photo, each a draft in the same location with the photo and its marks. */
@@ -41,7 +42,7 @@ export function useFillIn(jobId: string) {
     const location = locations.find((l) => l.id === value.locationId)?.label ?? null;
     // What they typed is the problem in their words: Claude goes by it.
     const words = [value.title, value.description].map((w) => w.trim()).filter(Boolean).join('. ');
-    const ctx = suggestContext({ location, words, titles, trades, companies, jobCompanies, marks: photo.marks });
+    const ctx = suggestContext({ location, words, titles, trades, companies, jobCompanies, marks: photo.marks, known: knownTitles(titles, allItems, () => null) });
     setBusy(true);
     haptic.tap();
     try {
@@ -57,7 +58,7 @@ export function useFillIn(jobId: string) {
       }
       if (others.length > 0) {
         feedback.actionSheet({
-          title: `Claude sees ${others.length === 1 ? 'one more thing' : `${others.length} more things`} marked on this photo`,
+          title: `Claude sees ${others.length === 1 ? 'one more thing' : `${others.length} more things`} ${photo.marks.length > 0 ? 'marked ' : ''}on this photo`,
           message: others.map((o) => o.title).join('\n'),
           actions: [{ label: others.length === 1 ? 'Add It as a Draft' : `Add Them as ${others.length} Drafts`, onPress: () => void addOthers(others, photo, value.locationId) }],
           cancelLabel: 'Not Now',

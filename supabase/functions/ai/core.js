@@ -1,7 +1,7 @@
 // Made by tools/build-functions.mjs from packages/core. Change it there, then run that.
 // packages/core/src/features.ts
-var FEATURES = ["types", "hours", "visits", "ownerPage"];
-var SHIPPED = { types: false, hours: false, visits: false, ownerPage: false };
+var FEATURES = ["types", "orders", "checklist", "hours", "visits", "ownerPage"];
+var SHIPPED = { types: false, orders: true, checklist: false, hours: false, visits: false, ownerPage: false };
 var state = { ...SHIPPED };
 function featureOn(feature) {
   return state[feature];
@@ -14,7 +14,7 @@ function setFeatures(next) {
 }
 function featuresFrom(text) {
   const names = (text ?? "").split(",").map((n) => n.trim().toLowerCase()).filter(Boolean);
-  if (names.includes("all")) return { types: true, hours: true, visits: true, ownerPage: true };
+  if (names.includes("all")) return Object.fromEntries(FEATURES.map((f) => [f, true]));
   const out = {};
   for (const f of FEATURES) if (names.includes(f.toLowerCase())) out[f] = true;
   return out;
@@ -58,7 +58,7 @@ var HELP = [
     id: "markup",
     topic: "The Walk",
     question: "How do I mark up a photo?",
-    answer: "Tap Mark Up on the photo. Circle, Arrow, Note and Draw are up front; More has the box, a measurement, numbered spots and crop and straighten. Tap the screen to type a note there. Tap a mark to change or remove it."
+    answer: "Tap Mark Up on the photo. Slide the row of tools sideways for circles, arrows, rectangles, lines, text, drawing, highlighting, measurements, numbered spots and crop. A shape you just drew can be dragged into place or stretched by its corners. To change marks later, tap Edit Marks, then tap a mark to move it, change its color or delete it."
   },
   {
     id: "say-it",
@@ -100,13 +100,49 @@ var HELP = [
     id: "move-copy",
     topic: "Items",
     question: "How do I move, copy or assign several items at once?",
-    answer: "In a location's list, tap Select at the top (or hold an item), tap the others, then pick Move, Copy, Assign or Complete at the bottom. Copied items can be pasted into another job."
+    answer: "In a location's list, tap Select at the top (or hold an item), tap the others, then pick Move, Copy, Assign or Complete at the bottom. To give everything a company has to another one, open its list under Assigned To, tap More, then Give All to Someone Else. Copied items can be pasted into another job."
   },
   {
     id: "copy-to-company",
     topic: "Items",
     question: "What if an item takes more than one company?",
     answer: "Give each company its own item. Open the item, tap More, then Copy to Another Company, and pick who. They get the same item as their own, with its photos, and each one is completed on its own."
+  },
+  {
+    id: "next-step",
+    topic: "Items",
+    question: "How do I set up work that has to happen in order, like drywall and then paint?",
+    answer: "On the first item, tap Add the Next Step under What Comes Next. Pick the trade, and it makes the second item in the same place, with the same photo, waiting on the first. When the first one is complete, the second becomes ready by itself."
+  },
+  {
+    id: "same-photo",
+    topic: "The Walk",
+    question: "Can I use one photo for several items?",
+    answer: "Yes. Under the photo, tap New Item From Photo. It opens the same photo with no marks on it; mark up the next thing, and it becomes its own item in the same location."
+  },
+  {
+    id: "part-done",
+    topic: "Items",
+    question: "What if only part of an item is done?",
+    answer: "Tap Part Done, beside Complete, and check off what is finished. That part becomes a complete item, and the rest stays open."
+  },
+  {
+    id: "priority",
+    topic: "Items",
+    question: "What makes an item a priority?",
+    answer: "Anything other work is waiting on is a priority by itself until it is complete. You can also mark any item Priority. They go to the top of every list, the companies see it on theirs, and Priority on the job shows them all."
+  },
+  {
+    id: "pricing",
+    topic: "Lists and Pages",
+    question: "How do I send work out for a price?",
+    answer: "Tap Send, then Make a List. Pick what goes on it with the filters and turn on Request for Pricing. The page has each item with its photo and location, a blank for its price and a total at the end."
+  },
+  {
+    id: "one-name",
+    topic: "Items",
+    question: "Why did my title change?",
+    answer: "So the same work is called the same everywhere. When you type another way of saying a title you already use, like Paint air supply for Paint air register, it changes to the one in use. Tap Keep Mine to put yours back."
   },
   {
     id: "titles",
@@ -309,7 +345,7 @@ function howPrompt(input) {
 var TITLE_MAX = 80;
 
 // packages/core/src/suggest.ts
-var COLOR = { red: "red", yellow: "yellow", white: "white", black: "black" };
+var COLOR = { red: "red", orange: "orange", yellow: "yellow", green: "green", blue: "blue", white: "white", black: "black" };
 var pct = (v) => `${Math.round(v * 100)}%`;
 function describeMarks(marks) {
   return marks.flatMap((m) => {
@@ -323,10 +359,13 @@ function describeMarks(marks) {
       }
       case "arrow":
         return [`A ${COLOR[m.color]} arrow pointing at the spot ${pct(m.to[0])} across and ${pct(m.to[1])} down.`];
+      case "line":
+        return [`A ${COLOR[m.color]} line from ${pct(m.from[0])} across and ${pct(m.from[1])} down to ${pct(m.to[0])} across and ${pct(m.to[1])} down.`];
+      case "highlight":
       case "pen": {
         const xs = m.points.map((p) => p[0]);
         const ys = m.points.map((p) => p[1]);
-        return [`A ${COLOR[m.color]} line drawn over the area from ${pct(Math.min(...xs))} to ${pct(Math.max(...xs))} across and ${pct(Math.min(...ys))} to ${pct(Math.max(...ys))} down.`];
+        return [`A ${COLOR[m.color]} ${m.tool === "highlight" ? "highlight" : "line drawn"} over the area from ${pct(Math.min(...xs))} to ${pct(Math.max(...xs))} across and ${pct(Math.min(...ys))} to ${pct(Math.max(...ys))} down.`];
       }
       case "measure": {
         const size = m.text.trim();
@@ -354,7 +393,7 @@ function suggestPrompt(ctx) {
     "You are filling in one item on the running list of work that still needs to be done on a home builder's job site, from one photo.",
     `The photo was taken in ${ctx.room}.`,
     marks.length > 0 ? `The superintendent marked the photo to show the problem:
-${marks.map((m) => `- ${m}`).join("\n")}` : "The photo has no marks. Find the most likely unfinished work or problem in it.",
+${marks.map((m) => `- ${m}`).join("\n")}` : "The photo has no marks. Look over the whole of it for work that clearly still needs doing: things not installed yet, unfinished drywall, paint, tile or trim, missing hardware, plates or fixtures, and damage.",
     ...ctx.words?.trim() ? [`They also said or typed: "${ctx.words.trim()}". That is the problem in their words: go by it.`] : [],
     "",
     "Write the item the way a builder writes it on a punch list:",
@@ -364,7 +403,7 @@ ${marks.map((m) => `- ${m}`).join("\n")}` : "The photo has no marks. Find the mo
     ...sized ? ['- A size marked on the photo goes in the description as it is written, like "24 inches left of the vanity."'] : [],
     "- trade: one of the trades below, or null when unsure.",
     "- company: the company on this job for that trade, from the list below, or null when unsure.",
-    "- others: when the marks point at separate problems that would be separate items (different work, or a different company), the first one goes above and each other one goes in others, in the same shape. Otherwise an empty list.",
+    marks.length === 0 ? "- others: the clearest one goes above, and each other thing you are sure still needs doing goes in others, one item for each piece of work for one trade, in the same shape, at most 8. Leave out anything you are not sure of. An empty list when there is only one." : "- others: when the marks point at separate problems that would be separate items (different work, or a different company), the first one goes above and each other one goes in others, in the same shape. Otherwise an empty list.",
     "",
     "Standard titles (title, trade):",
     ...ctx.titles.slice(0, 150).map((t) => `- ${t.title}${t.trade ? ` (${t.trade})` : ""}`),
@@ -402,7 +441,7 @@ function brief(v) {
   return { n: Math.max(0, Math.floor(Number(r.n) || 0)), title, description: clip(r.description, 300), location: clip(r.location, 60) };
 }
 var line = (i) => `#${i.n} ${i.title}${i.description ? `: ${i.description}` : ""}${i.location ? ` (in ${i.location})` : ""}`;
-var COLORS = ["red", "yellow", "white", "black"];
+var COLORS = ["red", "orange", "yellow", "green", "blue", "white", "black"];
 var unit = (v) => typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null;
 function point(v) {
   if (!Array.isArray(v) || v.length < 2) return null;
@@ -414,11 +453,13 @@ function cleanMark(v) {
   const m = record(v);
   const color = COLORS.find((c) => c === m.color) ?? "red";
   switch (m.tool) {
-    case "pen": {
+    case "pen":
+    case "highlight": {
       const points = listOf(m.points, 400, point);
-      return points.length > 0 ? { tool: "pen", color, points } : null;
+      return points.length > 0 ? { tool: m.tool, color, points } : null;
     }
     case "arrow":
+    case "line":
     case "circle":
     case "box": {
       const from = point(m.from);

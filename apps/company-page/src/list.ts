@@ -7,7 +7,7 @@
 // whose page is in Spanish sees it in Spanish, its list's lines as Claude translated them, with a
 // button to see it in English. On its own page it also has its links to its other jobs.
 
-import { doFirst, featureOn, FREES_NOTHING, marksSvg, PICK_HOURS, QUICK_HOURS } from '@punch/core';
+import { doFirst, featureOn, FREES_NOTHING, isPriority, marksSvg, orderText, PICK_HOURS, QUICK_HOURS } from '@punch/core';
 import { andList, dayText, esc, isQuoted, photoForUpload, remember, remembered, toast, typing, viewPhoto, whenText } from './shared';
 import type { Page, PageComment, PageItem, PagePhoto } from './types';
 import { EN, lineIn, wordsFor, type Lang, type Words } from './words';
@@ -167,12 +167,13 @@ export function mountList(o: ListOptions): ListView {
       item.location,
       // The type and its order, only while types are switched on.
       !featureOn('types') ? null : item.kind === 'deficiency' ? w.deficiency : item.kind === 'added_scope' ? (isQuoted(item) ? w.additional : `${w.additional}, ${item.po_or_co}`) : null,
+      !featureOn('types') && featureOn('orders') ? orderText(item.po_or_co) || null : null,
       item.marked_done_at || freed.items <= 0 ? null : w.holdsUp(freed.items),
     ].filter(Boolean);
     const checklist = (item.checklist ?? []).filter((c) => c.text.trim());
     const waiting = busy.has(item.id);
     return `<article class="item${item.confirmed_at ? ' confirmed' : ''}${item.marked_done_at ? ' marked' : ''}" id="item-${esc(item.id)}">
-    <div class="facts">${step ? `<span class="step" aria-label="${esc(w.step(step))}">${step}</span>` : ''}${item.priority ? `<span class="priority">${esc(w.priority)}</span>` : ''}${esc(facts.join(' · '))}</div>
+    <div class="facts">${step ? `<span class="step" aria-label="${esc(w.step(step))}">${step}</span>` : ''}${isPriority(item, freed) && !item.marked_done_at ? `<span class="priority">${esc(w.priority)}</span>` : ''}${esc(facts.join(' · '))}</div>
     <h3>${esc(tr(item.title))}</h3>
     ${item.description ? `<p class="desc">${esc(tr(item.description))}</p>` : ''}
     ${photos.length > 0 ? `<div class="photos">${photos.map((p, i) => photoHtml(item, p, i, i === 0)).join('')}</div>` : ''}

@@ -13,11 +13,14 @@ import {
   byFloor,
   commentCounts,
   featureOn,
+  freedWork,
   GROUP_LABELS,
   groupItems,
   inWalkOrder,
   isFiltered,
   isNamedView,
+  isPriority,
+  knownTitles,
   NO_FILTERS,
   pastePlan,
   type GroupBy,
@@ -91,7 +94,7 @@ const openWords = (n: number) => `${n} open`;
 
 function matchesQuery(item: Item, q: string, name: (id: string | null) => string): boolean {
   // An order number is searched only while types are on: nothing is found by what cannot be seen.
-  const hay = [item.title, item.description, item.waitingOn.join(' '), featureOn('types') ? (item.poOrCo ?? '') : '', String(item.number ?? ''), name(item.companyId), name(item.assignedTo), name(item.locationId)]
+  const hay = [item.title, item.description, item.waitingOn.join(' '), featureOn('types') || featureOn('orders') ? (item.poOrCo ?? '') : '', String(item.number ?? ''), name(item.companyId), name(item.assignedTo), name(item.locationId)]
     .join(' ')
     .toLowerCase();
   return q
@@ -121,6 +124,7 @@ export default function JobScreen() {
   const [ownerPage, setOwnerPage] = useState(false);
   const [pasting, setPasting] = useState(false);
   const items = data.useItems(jobId);
+  const allItems = data.useAllItems();
   const photos = data.usePhotos(jobId);
   const locations = data.useLocations(jobId);
   const trades = data.useTrades();
@@ -225,15 +229,38 @@ export default function JobScreen() {
         const photo = firstPhoto.get(item.id);
         return photo ? [{ item, photo }] : [];
       });
-      draftFill.add(tasks, { data, titles, trades, companies, jobCompanies, locations });
+      draftFill.add(tasks, {
+        data,
+        titles,
+        trades,
+        companies,
+        jobCompanies,
+        locations,
+        known: knownTitles(titles, allItems, () => null),
+        openIn: (at) => items.filter((i) => i.locationId === at && i.status === 'open').map((i) => i.title),
+      });
     }
     router.push({ pathname: '/jobs/[jobId]/list/[by]/[key]', params: { jobId, by: 'drafts', key: 'all' } });
   };
   // What the companies say is done, from their pages: one tap to the list to check.
   const toCheck = items.filter((i) => i.status === 'open' && !i.unfinished && i.markedDoneAt).length;
+  // Marked Priority, or holding other work up: one tap to the list.
+  const freed = useMemo(() => freedWork(items), [items]);
+  const wanted = items.filter((i) => i.status === 'open' && !i.unfinished && isPriority(i, freed.get(i.id))).length;
   const openCheck = () => router.push({ pathname: '/jobs/[jobId]/list/[by]/[key]', params: { jobId, by: 'state', key: 'check' } });
-  // To Check and Drafts, as Mail lists its mailboxes: a name, a count and a chevron.
+  // Priority, To Check and Drafts, as Mail lists its mailboxes: a name, a count and a chevron.
   const inbox = [
+    wanted > 0
+      ? {
+          key: 'priority',
+          icon: 'bolt' as IconName,
+          label: 'Priority',
+          count: wanted,
+          onPress: () => router.push({ pathname: '/jobs/[jobId]/list/[by]/[key]', params: { jobId, by: 'state', key: 'priority' } }),
+          said: `Priority, ${wanted} to do first`,
+          testID: 'open-priority',
+        }
+      : null,
     toCheck > 0 ? { key: 'check', icon: 'checkmark.circle.fill' as IconName, label: 'To Check', count: toCheck, onPress: openCheck, said: `To Check, ${toCheck} marked done by the companies`, testID: 'open-to-check' } : null,
     drafts > 0 ? { key: 'drafts', icon: 'doc' as IconName, label: 'Drafts', count: drafts, onPress: openDrafts, said: `Drafts, ${drafts} to finish`, testID: 'open-unfinished' } : null,
   ].filter((r) => r !== null);
@@ -471,6 +498,7 @@ export default function JobScreen() {
             photo={firstPhoto.get(item.id)}
             comments={commentsOn.get(item.id)}
             holds={holds}
+            freed={freed.get(item.id)}
             location={locations.find((l) => l.id === item.locationId)?.label}
             assignee={names(item.companyId) || names(item.assignedTo) || undefined}
             first={index === 0}
@@ -543,6 +571,7 @@ export default function JobScreen() {
                   photo={firstPhoto.get(item.id)}
                   comments={commentsOn.get(item.id)}
                   holds={holds}
+                  freed={freed.get(item.id)}
                   assignee={names(item.companyId) || names(item.assignedTo) || undefined}
                   first={index === 0}
                   last={index === section.data.length - 1}

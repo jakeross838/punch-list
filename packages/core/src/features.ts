@@ -4,8 +4,12 @@
 // database: nothing already entered is lost, and switching one back on brings back its screens,
 // its wording on the lists and its place on the companies' pages.
 //
-//   types      Type (Deficiency, Incomplete, Additional), the order behind additional work
-//              (purchase order, variance purchase order or change order) and To Be Quoted.
+//   types      Type (Deficiency, Incomplete, Additional), an order required for additional work, and
+//              To Be Quoted.
+//   orders     The purchase order, variance purchase order or change order an item belongs to, on any
+//              item and never required.
+//   checklist  The steps inside an item. Next steps and Part Done took its place (21 December 2026); one
+//              already on an item still shows.
 //   hours      How long an item takes, the standard time, and the companies giving their time.
 //   visits     A company's visit to the job, and what is past due after one.
 //   ownerPage  The owner's page, what the owner sends and signs off, and the update to the owner.
@@ -14,12 +18,12 @@
 // functions all read this file. For one build or one run, name them in EXPO_PUBLIC_FEATURES instead
 // ("types,hours", or "all").
 
-export type Feature = 'types' | 'hours' | 'visits' | 'ownerPage';
+export type Feature = 'types' | 'orders' | 'checklist' | 'hours' | 'visits' | 'ownerPage';
 
-export const FEATURES: Feature[] = ['types', 'hours', 'visits', 'ownerPage'];
+export const FEATURES: Feature[] = ['types', 'orders', 'checklist', 'hours', 'visits', 'ownerPage'];
 
-/** What goes out to people: every one of these off. */
-export const SHIPPED: Readonly<Record<Feature, boolean>> = { types: false, hours: false, visits: false, ownerPage: false };
+/** What goes out to people: only the order's number is back (Jake, 21 December 2026). */
+export const SHIPPED: Readonly<Record<Feature, boolean>> = { types: false, orders: true, checklist: false, hours: false, visits: false, ownerPage: false };
 
 const state: Record<Feature, boolean> = { ...SHIPPED };
 
@@ -47,7 +51,7 @@ export function featuresFrom(text: string | null | undefined): Partial<Record<Fe
     .split(',')
     .map((n) => n.trim().toLowerCase())
     .filter(Boolean);
-  if (names.includes('all')) return { types: true, hours: true, visits: true, ownerPage: true };
+  if (names.includes('all')) return Object.fromEntries(FEATURES.map((f) => [f, true]));
   const out: Partial<Record<Feature, boolean>> = {};
   for (const f of FEATURES) if (names.includes(f.toLowerCase())) out[f] = true;
   return out;

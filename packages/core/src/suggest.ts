@@ -6,7 +6,7 @@ import { jsonIn } from './planReading';
 import { TITLE_MAX } from './rules';
 import { featureOn } from './features';
 import { tidyHours } from './time';
-import { tidyTitle } from './titles';
+import { type KnownTitle, tidyTitle } from './titles';
 import type { Company, Item, JobCompany, Mark, MarkColor, StandardTitle, Trade } from './types';
 
 export interface SuggestContext {
@@ -32,7 +32,7 @@ export interface ItemSuggestion {
   hours: number | null;
 }
 
-const COLOR: Record<MarkColor, string> = { red: 'red', yellow: 'yellow', white: 'white', black: 'black' };
+const COLOR: Record<MarkColor, string> = { red: 'red', orange: 'orange', yellow: 'yellow', green: 'green', blue: 'blue', white: 'white', black: 'black' };
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 /** The marks in words, so Claude knows where to look. */
@@ -48,10 +48,13 @@ export function describeMarks(marks: Mark[]): string[] {
       }
       case 'arrow':
         return [`A ${COLOR[m.color]} arrow pointing at the spot ${pct(m.to[0])} across and ${pct(m.to[1])} down.`];
+      case 'line':
+        return [`A ${COLOR[m.color]} line from ${pct(m.from[0])} across and ${pct(m.from[1])} down to ${pct(m.to[0])} across and ${pct(m.to[1])} down.`];
+      case 'highlight':
       case 'pen': {
         const xs = m.points.map((p) => p[0]);
         const ys = m.points.map((p) => p[1]);
-        return [`A ${COLOR[m.color]} line drawn over the area from ${pct(Math.min(...xs))} to ${pct(Math.max(...xs))} across and ${pct(Math.min(...ys))} to ${pct(Math.max(...ys))} down.`];
+        return [`A ${COLOR[m.color]} ${m.tool === 'highlight' ? 'highlight' : 'line drawn'} over the area from ${pct(Math.min(...xs))} to ${pct(Math.max(...xs))} across and ${pct(Math.min(...ys))} to ${pct(Math.max(...ys))} down.`];
       }
       case 'measure': {
         const size = m.text.trim();
@@ -84,7 +87,7 @@ export function suggestPrompt(ctx: SuggestContext): string {
     `The photo was taken in ${ctx.room}.`,
     marks.length > 0
       ? `The superintendent marked the photo to show the problem:\n${marks.map((m) => `- ${m}`).join('\n')}`
-      : 'The photo has no marks. Find the most likely unfinished work or problem in it.',
+      : 'The photo has no marks. Look over the whole of it for work that clearly still needs doing: things not installed yet, unfinished drywall, paint, tile or trim, missing hardware, plates or fixtures, and damage.',
     ...(ctx.words?.trim() ? [`They also said or typed: "${ctx.words.trim()}". That is the problem in their words: go by it.`] : []),
     '',
     'Write the item the way a builder writes it on a punch list:',
@@ -96,7 +99,9 @@ export function suggestPrompt(ctx: SuggestContext): string {
     ...(sized ? ['- A size marked on the photo goes in the description as it is written, like "24 inches left of the vanity."'] : []),
     '- trade: one of the trades below, or null when unsure.',
     '- company: the company on this job for that trade, from the list below, or null when unsure.',
-    '- others: when the marks point at separate problems that would be separate items (different work, or a different company), the first one goes above and each other one goes in others, in the same shape. Otherwise an empty list.',
+    marks.length === 0
+      ? '- others: the clearest one goes above, and each other thing you are sure still needs doing goes in others, one item for each piece of work for one trade, in the same shape, at most 8. Leave out anything you are not sure of. An empty list when there is only one.'
+      : '- others: when the marks point at separate problems that would be separate items (different work, or a different company), the first one goes above and each other one goes in others, in the same shape. Otherwise an empty list.',
     '',
     'Standard titles (title, trade):',
     ...ctx.titles.slice(0, 150).map((t) => `- ${t.title}${t.trade ? ` (${t.trade})` : ''}`),
@@ -166,14 +171,18 @@ export function suggestContext(input: {
   companies: Company[];
   jobCompanies: JobCompany[];
   marks: Mark[];
+  /** The wording already used on the company's items, so the same work is called the same. */
+  known?: KnownTitle[];
 }): SuggestContext {
   const tradeName = (id: string | null) => input.trades.find((t) => t.id === id)?.name ?? null;
   return {
     room: input.location ?? 'the job',
     ...(input.words?.trim() ? { words: input.words.trim() } : {}),
-    titles: [...input.titles]
-      .filter((t) => t.approved)
-      .sort((a, b) => b.uses - a.uses)
+    titles: [
+      ...input.titles.filter((t) => t.approved).sort((a, b) => b.uses - a.uses),
+      ...(input.known ?? []).filter((k) => !input.titles.some((t) => t.approved && t.title.toLowerCase() === k.title.toLowerCase())).sort((a, b) => b.uses - a.uses),
+    ]
+      .slice(0, 150)
       .map((t) => ({ title: t.title, trade: tradeName(t.tradeId), hours: t.hours })),
     companies: input.jobCompanies
       .map((jc) => ({ name: input.companies.find((c) => c.id === jc.companyId)?.name ?? '', trade: tradeName(jc.tradeId) ?? '' }))

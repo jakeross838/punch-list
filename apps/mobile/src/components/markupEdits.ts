@@ -35,6 +35,11 @@ export interface Markup {
   live: Mark | null;
   /** The mark tapped to change it, and how it looks while a finger drags it. */
   picked: number | null;
+  /**
+   * The picked mark was only just drawn: it shows its squares, ready to drag into place, and the next
+   * tap or drag anywhere else carries on drawing as if nothing were picked.
+   */
+  fresh: boolean;
   changing: Mark | null;
   panel: Panel | null;
   /** The unit picked last, so the next measurement starts with it. */
@@ -66,7 +71,7 @@ export type MarkupAction =
 const HISTORY = 60;
 
 export function startMarkup(marks: Mark[], unit: MeasureUnit = 'inches'): Markup {
-  return { marks, past: [], future: [], live: null, picked: null, changing: null, panel: null, unit };
+  return { marks, past: [], future: [], live: null, picked: null, fresh: false, changing: null, panel: null, unit };
 }
 
 export const sameMarks = (a: Mark[] | Mark, b: Mark[] | Mark) => JSON.stringify(a) === JSON.stringify(b);
@@ -75,6 +80,7 @@ export const sameMarks = (a: Mark[] | Mark, b: Mark[] | Mark) => JSON.stringify(
 export function newMark(tool: MarkTool, color: MarkColor, from: MarkPoint, to: MarkPoint, marks: Mark[]): Mark {
   switch (tool) {
     case 'pen':
+    case 'highlight':
       return { tool, color, points: addPenPoint([from], to) };
     case 'number':
       // A spot goes where the finger is, so a drag places it exactly.
@@ -111,11 +117,11 @@ function sized(panel: Extract<Panel, { kind: 'size' }>, text: string, unit: Meas
 export function markupReducer(s: Markup, a: MarkupAction): Markup {
   switch (a.type) {
     case 'start':
-      return s.panel ? s : { ...s, live: a.mark, picked: null, changing: null };
+      return s.panel ? s : { ...s, live: a.mark, picked: null, fresh: false, changing: null };
     case 'move': {
       const d = s.live;
       if (!d) return s;
-      if (d.tool === 'pen') return { ...s, live: { ...d, points: addPenPoint(d.points, a.at) } };
+      if (d.tool === 'pen' || d.tool === 'highlight') return { ...s, live: { ...d, points: addPenPoint(d.points, a.at) } };
       if (d.tool === 'number') return { ...s, live: { ...d, at: a.at } };
       return { ...s, live: { ...d, to: a.at } };
     }
@@ -132,14 +138,17 @@ export function markupReducer(s: Markup, a: MarkupAction): Markup {
       if (isTooSmall(d, a.aspect)) return done;
       // A measurement asks for its size straight away.
       if (d.tool === 'measure') return { ...done, panel: { kind: 'size', draft: d, index: null, text: '', unit: s.unit } };
-      return commit(done, [...s.marks, d]);
+      const drawn = commit(done, [...s.marks, d]);
+      // A shape stays picked, ready to be moved or stretched. Pen lines and highlights do not: the next
+      // stroke often starts on the last one.
+      return d.tool === 'pen' || d.tool === 'highlight' || d.tool === 'number' ? drawn : { ...drawn, picked: s.marks.length, fresh: true };
     }
     case 'place':
-      return s.panel ? s : commit({ ...s, picked: null, changing: null }, [...s.marks, a.mark]);
+      return s.panel ? s : commit({ ...s, picked: null, fresh: false, changing: null }, [...s.marks, a.mark]);
     case 'note':
-      return s.panel ? s : { ...s, picked: null, changing: null, panel: { kind: 'note', draft: { tool: 'text', color: a.color, at: a.at, text: '' }, index: null } };
+      return s.panel ? s : { ...s, picked: null, fresh: false, changing: null, panel: { kind: 'note', draft: { tool: 'text', color: a.color, at: a.at, text: '' }, index: null } };
     case 'pick':
-      return { ...s, picked: a.index !== null && s.marks[a.index] ? a.index : null, changing: null };
+      return { ...s, picked: a.index !== null && s.marks[a.index] ? a.index : null, fresh: false, changing: null };
     case 'change':
       return s.picked === null ? s : { ...s, changing: a.mark };
     case 'changed': {
@@ -154,7 +163,7 @@ export function markupReducer(s: Markup, a: MarkupAction): Markup {
       return commit(s, replaced(s.marks, s.picked, { ...was, color: a.color }));
     }
     case 'remove':
-      return s.picked === null || !s.marks[s.picked] ? s : { ...commit(s, without(s.marks, s.picked)), picked: null, changing: null };
+      return s.picked === null || !s.marks[s.picked] ? s : { ...commit(s, without(s.marks, s.picked)), picked: null, fresh: false, changing: null };
     case 'edit': {
       const m = s.picked === null ? undefined : s.marks[s.picked];
       if (m?.tool === 'text') return { ...s, changing: null, panel: { kind: 'note', draft: m, index: s.picked } };
@@ -189,15 +198,15 @@ export function markupReducer(s: Markup, a: MarkupAction): Markup {
     case 'undo': {
       const last = s.past[s.past.length - 1];
       if (!last || s.panel) return s;
-      return { ...s, marks: last, past: s.past.slice(0, -1), future: [s.marks, ...s.future], live: null, picked: null, changing: null };
+      return { ...s, marks: last, past: s.past.slice(0, -1), future: [s.marks, ...s.future], live: null, picked: null, fresh: false, changing: null };
     }
     case 'redo': {
       const [next, ...rest] = s.future;
       if (!next || s.panel) return s;
-      return { ...s, marks: next, past: [...s.past, s.marks], future: rest, live: null, picked: null, changing: null };
+      return { ...s, marks: next, past: [...s.past, s.marks], future: rest, live: null, picked: null, fresh: false, changing: null };
     }
     case 'cropped':
-      return { ...s, marks: a.marks, past: [], future: [], live: null, picked: null, changing: null, panel: null };
+      return { ...s, marks: a.marks, past: [], future: [], live: null, picked: null, fresh: false, changing: null, panel: null };
   }
 }
 

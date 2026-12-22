@@ -323,7 +323,8 @@ const QUIET = new Set(['bought_out', 'number', 'source', 'bt_external_id', 'org'
 /** A field whose changes say nothing: the ones above, and the ones that belong to a part of the app that is switched off. */
 function quiet(field: string): boolean {
   if (QUIET.has(field)) return true;
-  if (field === 'kind' || field === 'po_or_co') return !featureOn('types');
+  if (field === 'kind') return !featureOn('types');
+  if (field === 'po_or_co') return !featureOn('types') && !featureOn('orders');
   if (field === 'hours') return !featureOn('hours');
   if (field === 'visit_id') return !featureOn('visits');
   return false;

@@ -11,7 +11,7 @@
 // Opened for one item (Add Photo on an item), the photo is marked up and goes on that item. Opened
 // from the New Item form for its photo, the photo is marked up and goes back to the form.
 
-import { inWalkOrder, floorOf } from "@punch/core";
+import { floorOf, inWalkOrder, knownTitles } from "@punch/core";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -57,6 +57,7 @@ export default function CaptureScreen() {
   const canFill = useClaudeReady(true);
   const canSay = useClaudeReady();
   const titles = data.useTitles();
+  const allItems = data.useAllItems();
   const trades = data.useTrades();
   const companies = data.useCompanies();
   const jobCompanies = data.useJobCompanies(jobId);
@@ -180,8 +181,8 @@ export default function CaptureScreen() {
       draftFill.add(
         [
           {
-            item: { ...fields, id, locationId, unfinished: true },
-            photo: { uri: photo.uri, marks: [] },
+            item: { ...fields, id, jobId, locationId, unfinished: true },
+            photo: { uri: photo.uri, width: photo.width, height: photo.height, marks: [] },
           },
         ],
         {
@@ -191,6 +192,8 @@ export default function CaptureScreen() {
           companies,
           jobCompanies,
           locations,
+          known: knownTitles(titles, allItems, () => null),
+          openIn: (at) => allItems.filter((i) => i.jobId === jobId && i.locationId === at && i.status === "open" && i.id !== id).map((i) => i.title),
         },
       );
     }

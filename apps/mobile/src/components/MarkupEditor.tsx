@@ -1,12 +1,14 @@
-// Markup on a photo, made for the job site. The marks used most come first: a circle, an arrow,
-// Text (words anywhere, or words that point at the work with an arrow), then Draw. A tap on the photo
-// with any of them puts words there: tap and type. A box, a measurement with its size
-// written out, and numbered spots for several places with the same work are under More. Tap a mark
-// to change it: drag it somewhere else, drag a square to change its shape, give it another color,
-// change its words or delete it. Undo and Redo sit at the top, the way Apple's Markup has them. The
+// Markup on a photo, made for the job site. Every tool is in one row that slides sideways, the ones
+// used most first: a circle, an arrow, a rectangle, a straight line, Text (words anywhere, or words
+// that point at the work with an arrow), Draw and Highlight, then a measurement with its size written
+// out and numbered spots for several places with the same work. A tap on the photo with any of them
+// puts words there: tap and type. A shape just drawn shows its squares, ready to be dragged into place
+// or stretched; drawing the next one carries on as if it were not picked. Tap any mark to change it
+// later: drag it somewhere else, drag a square to change its shape, give it another color, change its
+// words or delete it. Undo and Redo sit at the top, the way Apple's Markup has them. The
 // tool and color picked last carry over to the next photo. Next keeps the photo as it is when
 // nothing was drawn. The marks are kept apart from the picture, so the original is never changed.
-// Crop, under More, turns the photo, levels it and keeps a box of it (CropView): a new picture is
+// Crop, at the end of the row, turns the photo, levels it and keeps a box of it (CropView): a new picture is
 // made, the marks move with it, and the photo as it was stays with the item, removed.
 
 import {
@@ -38,11 +40,9 @@ import {
   KeyboardAvoidingView,
   PanResponder,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
   type GestureResponderEvent,
 } from 'react-native';
@@ -60,39 +60,36 @@ interface ToolInfo {
   hint: string;
 }
 
-const MAIN: ToolInfo[] = [
+const TOOLS: ToolInfo[] = [
   { tool: 'circle', label: 'Circle', icon: 'circle', hint: 'Drag across the spot to circle it, or tap to type.' },
   { tool: 'arrow', label: 'Arrow', icon: 'arrow.up.right', hint: 'Drag toward the spot, or tap to type.' },
+  { tool: 'box', label: 'Rectangle', icon: 'rectangle', hint: 'Drag from one corner to the other.' },
+  { tool: 'line', label: 'Line', icon: 'line', hint: 'Drag from one end to the other.' },
   { tool: 'text', label: 'Text', icon: 'textformat', hint: 'Tap where the words go, or drag to point them at a spot.' },
   { tool: 'pen', label: 'Draw', icon: 'pencil.tip', hint: 'Draw with your finger, or tap to type.' },
-];
-
-const MORE: ToolInfo[] = [
-  { tool: 'box', label: 'Box', icon: 'square', hint: 'Drag across the area to box it.' },
+  { tool: 'highlight', label: 'Highlight', icon: 'highlight', hint: 'Drag over the area to highlight it.' },
   { tool: 'measure', label: 'Measure', icon: 'ruler', hint: 'Drag from one end to the other, then type the size.' },
   { tool: 'number', label: 'Number', icon: '1.circle', hint: 'Tap each spot to number it.' },
 ];
 
-const COLORS: MarkColor[] = ['red', 'yellow', 'white', 'black'];
+const COLORS: MarkColor[] = ['red', 'orange', 'yellow', 'green', 'blue', 'white', 'black'];
 const UNITS: [MeasureUnit, string][] = [
   ['inches', 'Inches'],
   ['feet', 'Feet'],
 ];
 
-/** The tool, color and unit picked last, so the next photo starts with them. */
-const kept: { tool: MarkTool; color: MarkColor; unit: MeasureUnit } = { tool: 'circle', color: 'red', unit: 'inches' };
+/** The tool, color and unit picked last, so the next photo starts with them. Highlight keeps a color of its own, yellow to start. */
+const kept: { tool: MarkTool; color: MarkColor; highlight: MarkColor; unit: MeasureUnit } = { tool: 'circle', color: 'red', highlight: 'yellow', unit: 'inches' };
 const keep = (change: Partial<typeof kept>) => void Object.assign(kept, change);
 
 /** How far a finger moves before a touch is a drag and not a tap, in points. */
 const SLOP = 6;
 
-/** The row sizes under the photo, so the More menu opens just above the tools. */
 const LINE_HEIGHT = 40;
 const TOOLS_HEIGHT = 58;
 const COLORS_HEIGHT = 46;
-const TOOL_WIDTH = 64;
-const TOOL_GAP = 4;
-const TOOLS_WIDTH = (MAIN.length + 1) * TOOL_WIDTH + MAIN.length * TOOL_GAP;
+const TOOL_WIDTH = 66;
+const TOOL_GAP = 2;
 
 /** A square on a picked mark for a part that drags on its own, and the room around a picked mark's frame. */
 const GRIP = 14;
@@ -116,6 +113,7 @@ type Gesture =
 function pickedHint(mark: Mark): string {
   switch (mark.tool) {
     case 'arrow':
+    case 'line':
     case 'measure':
       return 'Drag it, or drag an end.';
     case 'circle':
@@ -151,13 +149,13 @@ export function MarkupEditor({
 }) {
   const insets = useSafeAreaInsets();
   const feedback = useFeedback();
-  const { width: windowWidth } = useWindowDimensions();
   const [state, dispatch] = useReducer(markupReducer, shot.marks, (marks) => startMarkup(marks, kept.unit));
   const [tool, setTool] = useState<MarkTool>(kept.tool);
   const [color, setColor] = useState<MarkColor>(kept.color);
-  // The tool's hint shows until a mark is drawn with it.
-  const [since, setSince] = useState(shot.marks.length);
-  const [more, setMore] = useState(false);
+  const [highlight, setHighlight] = useState<MarkColor>(kept.highlight);
+  const ink = tool === 'highlight' ? highlight : color;
+  // The tool's hint shows from when it is picked until a mark is drawn with it.
+  const [named, setNamed] = useState<number | null>(shot.marks.length > 0 ? null : 0);
   const [box, setBox] = useState({ width: 0, height: 0 });
   // The picture marked up: the photo as it came, or the one a crop made.
   const [picture, setPicture] = useState<Picture>({ uri: shot.uri, width: shot.width, height: shot.height });
@@ -172,15 +170,15 @@ export function MarkupEditor({
   const selected = pickedMark(state);
   const canUndo = state.past.length > 0 && !panel;
   const canRedo = state.future.length > 0 && !panel;
-  const info = [...MAIN, ...MORE].find((t) => t.tool === tool) ?? MAIN[0]!;
-  const extra = MORE.find((t) => t.tool === tool);
-  const hint = marks.length <= since ? info.hint : 'Tap a mark to change it.';
+  const info = TOOLS.find((t) => t.tool === tool) ?? TOOLS[0]!;
+  // Opened on a photo marked up before, it says first that its marks can be changed.
+  const hint = named !== null && marks.length <= named ? info.hint : 'Tap a mark to move, change or delete it.';
   const bottom = Math.max(insets.bottom, 12);
 
   // What the finger reads, kept up to date after each render.
-  const latest = useRef({ state, tool, color, width: shown.width, height: shown.height, aspect });
+  const latest = useRef({ state, tool, color: ink, width: shown.width, height: shown.height, aspect });
   useEffect(() => {
-    latest.current = { state, tool, color, width: shown.width, height: shown.height, aspect };
+    latest.current = { state, tool, color: ink, width: shown.width, height: shown.height, aspect };
   });
 
   // A touch on the picked mark drags it, and on one of its squares changes its shape. Anywhere else,
@@ -199,7 +197,7 @@ export function MarkupEditor({
 
     const tapped = (p: MarkPoint) => {
       const { state: s, tool: t, color: c, width, height } = latest.current;
-      if (s.picked !== null) {
+      if (s.picked !== null && !s.fresh) {
         // Another mark under the finger is picked instead; anywhere else lets go of the one picked.
         const i = markAt(s.marks, p, width, height);
         if (i >= 0) haptic.selection();
@@ -252,7 +250,8 @@ export function MarkupEditor({
             g = { kind: 'reshape', mark: m, handle, x: pageX, y: pageY, moved: false };
             return;
           }
-          if (markAt([m], p, width, height) === 0) {
+          // One just drawn moves by its line: a drag that starts inside a big shape draws the next mark.
+          if (markAt([m], p, width, height, 22, { inside: !s.fresh }) === 0) {
             g = { kind: 'move', mark: m, from: p, x: pageX, y: pageY, moved: false };
             return;
           }
@@ -282,16 +281,20 @@ export function MarkupEditor({
 
   const pickTool = (t: MarkTool) => {
     haptic.selection();
-    setMore(false);
     setTool(t);
     keep({ tool: t });
-    setSince(marks.length);
+    setNamed(marks.length);
     if (picked !== null) dispatch({ type: 'pick', index: null });
   };
   const pickColor = (c: MarkColor) => {
     haptic.selection();
-    setColor(c);
-    keep({ color: c });
+    if (tool === 'highlight') {
+      setHighlight(c);
+      keep({ highlight: c });
+    } else {
+      setColor(c);
+      keep({ color: c });
+    }
     if (picked !== null) dispatch({ type: 'recolor', color: c });
   };
   const add = (text?: string) => {
@@ -304,7 +307,6 @@ export function MarkupEditor({
   const retake = () => leaveOrConfirm(cropped || !sameMarks(marks, shot.marks), feedback, onRetake, 'this photo');
   const startCrop = () => {
     haptic.selection();
-    setMore(false);
     if (picked !== null) dispatch({ type: 'pick', index: null });
     setCropping(NO_CROP);
   };
@@ -331,7 +333,7 @@ export function MarkupEditor({
       setWorking(false);
     }
   };
-  const inkShown = selected?.color ?? color;
+  const inkShown = selected?.color ?? ink;
 
   if (cropping) {
     return (
@@ -549,21 +551,12 @@ export function MarkupEditor({
               </Text>
             )}
           </View>
-          <View style={styles.tools} accessibilityRole="toolbar">
-            {MAIN.map((t) => (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.toolRow} contentContainerStyle={styles.tools} accessibilityRole="toolbar" testID="markup-tools">
+            {TOOLS.map((t) => (
               <ToolButton key={t.tool} label={t.label} icon={t.icon} on={tool === t.tool} onPress={() => pickTool(t.tool)} testID={`tool-${t.tool}`} />
             ))}
-            <ToolButton
-              label={extra?.label ?? 'More'}
-              icon={extra?.icon ?? 'ellipsis'}
-              on={!!extra}
-              onPress={() => {
-                haptic.selection();
-                setMore(true);
-              }}
-              testID="tool-more"
-            />
-          </View>
+            <ToolButton label="Crop" icon="crop" on={false} onPress={startCrop} testID="markup-crop" />
+          </ScrollView>
           <View style={styles.colors} accessibilityRole="radiogroup" accessibilityLabel={selected ? 'Color of the mark' : 'Ink color'}>
             {COLORS.map((c) => (
               <Touchable
@@ -583,41 +576,6 @@ export function MarkupEditor({
         </View>
       )}
 
-      {more ? (
-        <>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMore(false)} accessibilityRole="button" accessibilityLabel="Close the menu" testID="markup-more-close" />
-          <View
-            style={[styles.morePanel, { right: Math.max(8, (windowWidth - TOOLS_WIDTH) / 2), bottom: bottom + COLORS_HEIGHT + TOOLS_HEIGHT + 6 }]}
-            accessibilityRole="menu"
-            accessibilityLabel="More tools"
-          >
-            {MORE.map((t, i) => (
-              <Touchable
-                key={t.tool}
-                feedback="opacity"
-                onPress={() => pickTool(t.tool)}
-                accessibilityRole="menuitem"
-                aria-checked={tool === t.tool}
-                testID={`tool-${t.tool}`}
-                style={[styles.moreRow, i > 0 ? styles.moreRule : null]}
-              >
-                <View style={styles.moreCheck}>{tool === t.tool ? <Icon name="checkmark" size={15} color={colors.onDark} weight="semibold" /> : null}</View>
-                <Text variant="body" color={colors.onDark} style={styles.moreLabel}>
-                  {t.label}
-                </Text>
-                <Icon name={t.icon} size={20} color={colors.onDark} />
-              </Touchable>
-            ))}
-            <Touchable feedback="opacity" onPress={startCrop} accessibilityRole="menuitem" testID="markup-crop" style={[styles.moreRow, styles.moreRule]}>
-              <View style={styles.moreCheck} />
-              <Text variant="body" color={colors.onDark} style={styles.moreLabel}>
-                Crop and Straighten
-              </Text>
-              <Icon name="crop" size={20} color={colors.onDark} />
-            </Touchable>
-          </View>
-        </>
-      ) : null}
     </KeyboardAvoidingView>
   );
 }
@@ -676,7 +634,7 @@ function Picked({ mark, width, height }: { mark: Mark; width: number; height: nu
   if (mark.tool === 'circle' || mark.tool === 'box') {
     const [a, b] = [px(mark.from), px(mark.to)];
     frame = { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]) };
-  } else if (mark.tool !== 'arrow' && mark.tool !== 'measure') {
+  } else if (mark.tool !== 'arrow' && mark.tool !== 'line' && mark.tool !== 'measure') {
     // The words of a note that points, which drag on their own; a line, a spot or plain words whole.
     const f = markFrame(mark.tool === 'text' ? { tool: 'text', color: mark.color, at: mark.at, text: mark.text } : mark, width, height);
     frame = { x: f.x - FRAME_PAD, y: f.y - FRAME_PAD, width: f.width + 2 * FRAME_PAD, height: f.height + 2 * FRAME_PAD };
@@ -718,10 +676,11 @@ const styles = StyleSheet.create({
   line: { height: LINE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   lineText: { flex: 1 },
   lineButton: { height: 32, paddingHorizontal: 12, justifyContent: 'center', borderWidth: 1, borderColor: EDGE },
-  tools: { height: TOOLS_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: TOOL_GAP },
+  toolRow: { flexGrow: 0, height: TOOLS_HEIGHT },
+  tools: { height: TOOLS_HEIGHT, flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: TOOL_GAP, paddingHorizontal: 8 },
   tool: { width: TOOL_WIDTH, height: 54, alignItems: 'center', justifyContent: 'center', gap: 4 },
   toolOn: { backgroundColor: colors.darkChipOn },
-  colors: { height: COLORS_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  colors: { height: COLORS_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   swatchHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   swatch: { width: 26, height: 26 },
   swatchBlack: { borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.5)' },
@@ -736,9 +695,4 @@ const styles = StyleSheet.create({
   entry: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16 },
   input: { ...fieldFont('body'), flex: 1, minWidth: 0, height: 44, paddingHorizontal: 12, color: colors.onDark, backgroundColor: colors.darkChip, borderWidth: 1, borderColor: EDGE, outlineWidth: 0 },
   panelButton: { height: 44, paddingHorizontal: 8, justifyContent: 'center' },
-  morePanel: { position: 'absolute', width: 220, backgroundColor: colors.bar, borderWidth: 1, borderColor: EDGE, boxShadow: '0 10px 30px rgba(0, 0, 0, 0.45)' },
-  moreRow: { height: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14 },
-  moreRule: { borderTopWidth: 1, borderTopColor: 'rgba(247, 245, 236, 0.12)' },
-  moreCheck: { width: 16, alignItems: 'center' },
-  moreLabel: { flex: 1 },
 });

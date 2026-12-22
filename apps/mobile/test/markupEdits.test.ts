@@ -17,6 +17,25 @@ describe('drawing', () => {
     expect(tap.past).toEqual([]);
   });
 
+  it('leaves a shape just drawn picked, to drag into place, until the next one is started', () => {
+    const drawn = run(startMarkup([]), { type: 'start', mark: newMark('box', 'red', [0.2, 0.2], [0.5, 0.5], []) }, { type: 'drop', aspect: 1 });
+    expect([drawn.picked, drawn.fresh]).toEqual([0, true]);
+    expect(pickedMark(drawn)).toMatchObject({ tool: 'box' });
+    const next = run(drawn, { type: 'start', mark: newMark('line', 'blue', [0.6, 0.6], [0.9, 0.6], []) }, { type: 'drop', aspect: 1 });
+    expect(next.marks.map((m) => m.tool)).toEqual(['box', 'line']);
+    expect([next.picked, next.fresh]).toEqual([1, true]);
+    // Tapped to pick it, it is not fresh any more.
+    expect(run(next, { type: 'pick', index: 0 })).toMatchObject({ picked: 0, fresh: false });
+  });
+
+  it('does not keep a pen line or a highlight picked: the next stroke often starts on it', () => {
+    for (const tool of ['pen', 'highlight'] as const) {
+      const s = run(startMarkup([]), { type: 'start', mark: newMark(tool, 'yellow', [0.2, 0.2], [0.3, 0.3], []) }, { type: 'move', at: [0.5, 0.5] }, { type: 'drop', aspect: 1 });
+      expect(s.marks).toEqual([{ tool, color: 'yellow', points: [[0.2, 0.2], [0.3, 0.3], [0.5, 0.5]] }]);
+      expect(s.picked).toBeNull();
+    }
+  });
+
   it('shows the mark under the finger before it is kept', () => {
     const s = run(startMarkup([circle]), { type: 'start', mark: newMark('arrow', 'red', [0.1, 0.9], [0.3, 0.6], []) });
     expect(shownMarks(s)).toHaveLength(2);

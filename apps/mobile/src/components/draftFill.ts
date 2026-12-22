@@ -2,7 +2,8 @@
 // (for any that could not be done on the walk, with no signal, say), Claude looks at each draft's
 // photo, one at a time, with whatever was typed on it, and fills in its blanks: the title, where
 // exactly and the company (the trade follows the company). A draft stays a draft until someone
-// checks it and taps Next, or Done from the camera. A draft someone is typing in is left to them.
+// checks it and taps Next, or Done from the camera. One photo can show several things to do: each
+// other one becomes a draft of its own in the same location, with the photo, to check the same way. A draft someone is typing in is left to them.
 
 import {
   isAssigned,
@@ -11,7 +12,11 @@ import {
   suggestionPatch,
   type Company,
   type Item,
+  type ItemSuggestion,
   type JobCompany,
+  nameKey,
+  tidyItem,
+  type KnownTitle,
   type Location,
   type Mark,
   type StandardTitle,
@@ -21,6 +26,7 @@ import { useSyncExternalStore } from 'react';
 import { askClaude } from '@/ai/claude';
 import { ClaudeError } from '@/ai/claudeErrors';
 import type { DataApi } from '@/data/api';
+import { blankDraft } from './ItemForm';
 
 /** What the job knows, for the photo reader. */
 export interface FillJob {
@@ -30,12 +36,16 @@ export interface FillJob {
   companies: Company[];
   jobCompanies: JobCompany[];
   locations: Location[];
+  /** The wording already used on the company's items. */
+  known?: KnownTitle[];
+  /** The open titles in the draft's location, so nothing on the list already is added again. */
+  openIn?: (locationId: string) => string[];
 }
 
 /** One draft as it was when it was queued, with its first photo. */
 export interface FillTask {
-  item: Pick<Item, 'id' | 'locationId' | 'title' | 'description' | 'companyId' | 'tradeId' | 'unfinished' | 'hours'> & Partial<Pick<Item, 'assignedTo'>>;
-  photo: { uri: string; marks: Mark[] };
+  item: Pick<Item, 'id' | 'locationId' | 'title' | 'description' | 'companyId' | 'tradeId' | 'unfinished' | 'hours'> & Partial<Pick<Item, 'assignedTo' | 'jobId'>>;
+  photo: { uri: string; marks: Mark[]; width?: number; height?: number };
 }
 
 export interface FillState {
@@ -60,6 +70,25 @@ function publish(next: FillState) {
   for (const l of listeners) l();
 }
 
+/** The other things to do on a draft's photo, each a draft in the same location with the photo. */
+async function addOthers(others: ItemSuggestion[], task: FillTask, job: FillJob, first: string) {
+  const { uri, width, height, marks } = task.photo;
+  const jobId = task.item.jobId;
+  if (!jobId || !width || !height || others.length === 0) return;
+  const there = new Set([first, ...(job.openIn?.(task.item.locationId) ?? [])].map(nameKey));
+  for (const o of others) {
+    const key = nameKey(o.title);
+    if (there.has(key)) continue;
+    there.add(key);
+    const blank = blankDraft(task.item.locationId);
+    const { locationId, ...fields } = { ...blank, ...suggestionPatch(o, blank, job.trades, job.companies) };
+    const id = await job.data.createItem({ ...tidyItem(fields), unfinished: true, jobId, locationId, source: 'walk' });
+    await job.data.addPhotos([{ jobId, itemId: id, uri, width, height, marks }]);
+    // It is filled in already: Drafts does not ask about it again.
+    tried.add(id);
+  }
+}
+
 async function run() {
   if (state.running) return;
   const next = queue.shift();
@@ -72,12 +101,14 @@ async function run() {
   try {
     const location = job.locations.find((l) => l.id === task.item.locationId)?.label ?? null;
     const words = [task.item.title, task.item.description].map((w) => w.trim()).filter(Boolean).join('. ');
-    const ctx = suggestContext({ location, words, titles: job.titles, trades: job.trades, companies: job.companies, jobCompanies: job.jobCompanies, marks: task.photo.marks });
-    const [suggestion] = readSuggestions(await askClaude('fill-in', ctx, [task.photo.uri]), ctx);
+    const ctx = suggestContext({ location, words, titles: job.titles, trades: job.trades, companies: job.companies, jobCompanies: job.jobCompanies, marks: task.photo.marks, known: job.known });
+    const [suggestion, ...others] = readSuggestions(await askClaude('fill-in', ctx, [task.photo.uri]), ctx);
     tried.add(task.item.id);
     if (suggestion && !touched.has(task.item.id)) {
       const patch = suggestionPatch(suggestion, task.item, job.trades, job.companies);
       if (Object.keys(patch).length > 0) await job.data.updateItem(task.item.id, patch);
+      // Only from a draft with nothing on it yet: one filled in before has had its others made.
+      if (!task.item.title.trim() && !task.item.description.trim()) await addOthers(others, task, job, suggestion.title);
     }
   } catch (e) {
     const trouble = e instanceof ClaudeError ? e.trouble : null;

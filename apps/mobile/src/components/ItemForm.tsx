@@ -220,8 +220,10 @@ export function useFormOptions(jobId: string, locationId: string) {
     }));
     const all = [...onJob, ...crew, ...others, ...rest];
     const recent = me ? recentAssignees(items, me.id).flatMap((key) => all.filter((o) => o.value === key).slice(0, 1).map((o) => ({ ...o, group: 'Recent' }))) : [];
-    // A short list needs no Recent at the top.
-    return all.length > 8 && recent.length > 0 ? [...recent, ...all] : all;
+    // A short list needs no Recent at the top. Each company shows once: one under Recent is not
+    // listed again further down.
+    const lately = new Set(recent.map((o) => o.value));
+    return all.length > 8 && recent.length > 0 ? [...recent, ...all.filter((o) => !lately.has(o.value))] : all;
   }, [companyOptions, team, people, builder, items, me]);
   const waitingOptions = useMemo<Option[]>(
     () => waitingOnChoices(jobCompanies, companies, extras.length > 0 ? extras : defaultWaitingOnExtras(builder)).map((name) => ({ value: name, label: name })),

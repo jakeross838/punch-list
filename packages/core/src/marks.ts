@@ -1,6 +1,6 @@
 // Markup on a photo, made for the job site: circles, arrows, and notes that point at the work with
-// an arrow, the three marks used most; then pen lines, boxes, measurements with their size written
-// out, and numbered spots. Marks are stored as points on the photo (fractions of its width and
+// an arrow, the three marks used most; then rectangles, straight lines, pen lines, a see-through
+// highlight, measurements with their size written out, and numbered spots. Marks are stored as points on the photo (fractions of its width and
 // height), drawn over it at any size, and never burned into the picture, so the original is always
 // kept and a mark can be changed later.
 //
@@ -13,19 +13,25 @@ import type { Mark, MarkColor, MarkPoint } from './types';
 
 export const MARK_COLORS: Record<MarkColor, string> = {
   red: '#D70015',
+  orange: '#F56300',
   yellow: '#FFD60A',
+  green: '#1F9D3D',
+  blue: '#0A66D6',
   white: '#FFFFFF',
   black: '#000000',
 };
 
-export const MARK_COLOR_NAMES: Record<MarkColor, string> = { red: 'Red', yellow: 'Yellow', white: 'White', black: 'Black' };
+export const MARK_COLOR_NAMES: Record<MarkColor, string> = { red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue', white: 'White', black: 'Black' };
 
 /** The words on a label or a spot in each color. */
-export const MARK_INK: Record<MarkColor, string> = { red: '#FFFFFF', yellow: '#1C1C1E', white: '#1C1C1E', black: '#FFFFFF' };
+export const MARK_INK: Record<MarkColor, string> = { red: '#FFFFFF', orange: '#FFFFFF', yellow: '#1C1C1E', green: '#FFFFFF', blue: '#FFFFFF', white: '#1C1C1E', black: '#FFFFFF' };
 
 /** The faint halo under each mark: dark under light colors, light under black. */
 const HALO: Record<MarkColor, string> = {
   red: 'rgba(0, 0, 0, 0.22)',
+  orange: 'rgba(0, 0, 0, 0.3)',
+  green: 'rgba(0, 0, 0, 0.3)',
+  blue: 'rgba(0, 0, 0, 0.3)',
   yellow: 'rgba(0, 0, 0, 0.4)',
   white: 'rgba(0, 0, 0, 0.4)',
   black: 'rgba(255, 255, 255, 0.5)',
@@ -51,6 +57,9 @@ const HEAD_HALF = 2.15;
 const HEAD_NOTCH = 0.28;
 /** Half the length of the bar across each end of a measurement. */
 const END_BAR = 0.022;
+/** How wide a highlight is, and how much of the photo shows through it. */
+const HIGHLIGHT = 0.062;
+const SEE_THROUGH = 0.42;
 /** The radius of a numbered spot. */
 const SPOT = 0.027;
 /** A drag shorter than this (a fraction of the shorter side) was a tap, not a mark. */
@@ -110,6 +119,12 @@ function sizes(width: number, height: number) {
 interface Layers {
   under: MarkShape[];
   over: MarkShape[];
+}
+
+/** A color with the photo showing through it. */
+function seeThrough(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${SEE_THROUGH})`;
 }
 
 /** A line, with its halo under it. */
@@ -208,9 +223,22 @@ export function markShapes(mark: Mark, width: number, height: number): MarkShape
       stroked(l, { type: 'path', d: smoothPath(pts), stroke, strokeWidth }, mark.color, halo);
       break;
     }
+    case 'highlight': {
+      const pts = mark.points.map(px);
+      if (pts.length === 0) return [];
+      // No halo and see-through, so the work under it still shows.
+      l.over.push({ type: 'path', d: smoothPath(pts), stroke: seeThrough(stroke), strokeWidth: round(HIGHLIGHT * short) });
+      break;
+    }
     case 'arrow':
       arrow(l, px(mark.from), px(mark.to), mark.color, strokeWidth, halo);
       break;
+    case 'line': {
+      const [x1, y1] = px(mark.from);
+      const [x2, y2] = px(mark.to);
+      stroked(l, { type: 'path', d: `M${x1} ${y1}L${x2} ${y2}`, stroke, strokeWidth }, mark.color, halo);
+      break;
+    }
     case 'circle': {
       const [x1, y1] = px(mark.from);
       const [x2, y2] = px(mark.to);
@@ -311,6 +339,7 @@ export function isTooSmall(mark: Mark, aspect = 1): boolean {
   };
   switch (mark.tool) {
     case 'pen':
+    case 'highlight':
       return mark.points.length < 2;
     case 'text':
       return mark.text.trim() === '';
@@ -332,7 +361,7 @@ export function addPenPoint(points: MarkPoint[], p: MarkPoint, minStep = 0.004):
 export function markBounds(marks: Mark[]): [left: number, top: number, right: number, bottom: number] | null {
   const pts: MarkPoint[] = [];
   for (const m of marks) {
-    if (m.tool === 'pen') pts.push(...m.points);
+    if (m.tool === 'pen' || m.tool === 'highlight') pts.push(...m.points);
     else if (m.tool === 'text') pts.push(m.at, ...(m.to ? [m.to] : []));
     else if ('at' in m) pts.push(m.at);
     else if ('from' in m) pts.push(m.from, m.to);
@@ -353,6 +382,7 @@ export type MarkHandle = 'from' | 'to' | 'at';
 export function markHandles(mark: Mark): { handle: MarkHandle; at: MarkPoint }[] {
   switch (mark.tool) {
     case 'arrow':
+    case 'line':
     case 'measure':
     case 'circle':
     case 'box':
@@ -382,7 +412,7 @@ export function moveHandle(mark: Mark, handle: MarkHandle, p: MarkPoint): Mark {
 /** The mark moved by dx, dy (fractions of the photo), kept on the photo as a whole. */
 export function moveMark(mark: Mark, dx: number, dy: number): Mark {
   const pts: MarkPoint[] =
-    mark.tool === 'pen' ? mark.points : mark.tool === 'text' ? [mark.at, ...(mark.to ? [mark.to] : [])] : 'at' in mark ? [mark.at] : [mark.from, mark.to];
+    'points' in mark ? mark.points : mark.tool === 'text' ? [mark.at, ...(mark.to ? [mark.to] : [])] : 'at' in mark ? [mark.at] : [mark.from, mark.to];
   // As far as it can go before any part of it would leave the photo.
   const minX = Math.min(...pts.map((p) => p[0]));
   const maxX = Math.max(...pts.map((p) => p[0]));
@@ -393,6 +423,7 @@ export function moveMark(mark: Mark, dx: number, dy: number): Mark {
   const shift = ([x, y]: MarkPoint): MarkPoint => [fine(x + mx), fine(y + my)];
   switch (mark.tool) {
     case 'pen':
+    case 'highlight':
       return { ...mark, points: mark.points.map(shift) };
     case 'text':
       return { ...mark, at: shift(mark.at), ...(mark.to ? { to: shift(mark.to) } : {}) };
@@ -430,8 +461,9 @@ export function markFrame(mark: Mark, width: number, height: number): LabelBox {
   } else if (mark.tool === 'number') {
     boxes.push(point(mark.at, SPOT * short));
   } else {
-    const pts = mark.tool === 'pen' ? mark.points : [mark.from, mark.to];
-    for (const p of pts) boxes.push(point(p, strokeWidth));
+    const pts = 'points' in mark ? mark.points : [mark.from, mark.to];
+    const r = mark.tool === 'highlight' ? (HIGHLIGHT * short) / 2 : strokeWidth;
+    for (const p of pts) boxes.push(point(p, r));
     if (mark.tool === 'measure' && mark.text.trim()) {
       const [a, b] = [mark.from, mark.to];
       boxes.push(labelBox(((a[0] + b[0]) / 2) * width, ((a[1] + b[1]) / 2) * height, mark.text.trim(), fontSize * 0.92));
@@ -468,12 +500,14 @@ export function markAt(marks: Mark[], p: MarkPoint, width: number, height: numbe
     const m = marks[i]!;
     let hit = false;
     switch (m.tool) {
-      case 'pen': {
+      case 'pen':
+      case 'highlight': {
         const pts = m.points.map(px);
         hit = pts.length === 1 ? Math.hypot(at[0] - pts[0]![0], at[1] - pts[0]![1]) <= reach : pts.some((q, k) => k > 0 && toSegment(at, pts[k - 1]!, q) <= reach);
         break;
       }
       case 'arrow':
+      case 'line':
         hit = toSegment(at, px(m.from), px(m.to)) <= reach;
         break;
       case 'measure': {

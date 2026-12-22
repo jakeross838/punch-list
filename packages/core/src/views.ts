@@ -17,6 +17,7 @@ import { isPriced } from './rules';
 import { NO_TIME, totalTime, type TimeTotal } from './time';
 import { assigneeKey, NOT_ASSIGNED, personOfKey } from './assignees';
 import type { Company, Item, Location, Person, Trade } from './types';
+import { freedWork, isPriority, type Freed } from './workOrder';
 
 export type GroupBy = 'room' | 'company' | 'waiting';
 
@@ -216,12 +217,14 @@ export function groupItems(items: Item[], by: GroupBy, lookups: Lookups, options
   }
 
   const rank = lookups.trades ? tradeRanks(lookups.trades) : undefined;
+  // Counted over the whole job: what an item holds up may be in another list.
+  const holding = freedWork(items);
   return order.map(({ key, label }) => {
     const all = groups.get(key) ?? [];
     return {
       key,
       label,
-      items: arrange(all, rank),
+      items: arrange(all, rank, holding),
       ...itemTotals(all, context),
       late: by === 'waiting' ? Math.max(0, ...all.map(lateBy)) : 0,
     };
@@ -244,15 +247,17 @@ export function tradeRanks(trades: Pick<Trade, 'id' | 'name' | 'sortOrder'>[]): 
  * With tradeRank, each trade's items come together first, in the trades' order: something added
  * lands with its trade.
  */
-export function sortItems(items: Item[], tradeRank?: (tradeId: string | null) => number): Item[] {
+export function sortItems(items: Item[], tradeRank?: (tradeId: string | null) => number, freed?: Map<string, Freed>): Item[] {
   return [...items].sort((a, b) => {
     if (tradeRank) {
       const ra = tradeRank(a.tradeId);
       const rb = tradeRank(b.tradeId);
       if (ra !== rb) return ra - rb;
     }
-    // Wanted first: a priority goes to the top of its trade, or of the list.
-    if (!!a.priority !== !!b.priority) return a.priority ? -1 : 1;
+    // Wanted first: a priority goes to the top of its trade, or of the list. With what each item
+    // frees up, so does work that other work waits on.
+    const pa = isPriority(a, freed?.get(a.id));
+    if (pa !== isPriority(b, freed?.get(b.id))) return pa ? -1 : 1;
     // Where someone dragged it, or its number: the two count the same way, so a list put in order
     // by hand stays in order, and anything added after it goes at the end.
     const ka = sortKey(a);
@@ -271,8 +276,8 @@ export function sortKey(item: Pick<Item, 'position' | 'number'>): number | null 
 }
 
 /** Number order (each trade together, when ranked), the open items first and any completed ones after. */
-function arrange(items: Item[], tradeRank?: (tradeId: string | null) => number): Item[] {
-  const sorted = sortItems(items, tradeRank);
+function arrange(items: Item[], tradeRank?: (tradeId: string | null) => number, freed?: Map<string, Freed>): Item[] {
+  const sorted = sortItems(items, tradeRank, freed);
   return [...sorted.filter((i) => i.status !== 'complete'), ...sorted.filter((i) => i.status === 'complete')];
 }
 

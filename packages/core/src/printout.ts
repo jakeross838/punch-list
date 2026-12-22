@@ -25,7 +25,7 @@ import { markShapes, type MarkShape } from './marks';
 import { isPriced } from './rules';
 import type { Item, Mark, Visit } from './types';
 import { itemNumberLabel } from './views';
-import { freesText } from './workOrder';
+import { freesText, isPriority } from './workOrder';
 
 /** The first photo of an item, ready to print: its picture (a data or file address) and its marks. */
 export interface PrintPhoto {
@@ -161,13 +161,16 @@ function commentsHtml(list: PrintComment[] | undefined, today: Date): string {
   return `<div class="rb-comments">${list.map(one).join('')}</div>`;
 }
 
+/** Priority, over the title: marked by hand, or because other work waits on it. */
+const priorityTag = (line: ListLine) => (line.item.status === 'open' && isPriority(line.item, line.freed) ? '<div class="rb-priority">Priority</div>' : '');
+
 /**
  * The title, then where exactly, then for additional work its order (or that it is to be quoted),
  * when it should be ready and how long it takes when those are known, then its comments.
  */
 function workCell(line: ListLine, settings: PrintSettings): string {
   const { item } = line;
-  const parts = [`<div class="rb-work">${esc(item.title)}</div>`];
+  const parts = [`${priorityTag(line)}<div class="rb-work">${esc(item.title)}</div>`];
   if (item.description) parts.push(`<div class="rb-desc">${esc(item.description)}</div>`);
   if (featureOn('types') && item.kind === 'added_scope') {
     const note = isPriced(item) ? `Additional, ${orderText(item.poOrCo)}` : 'Additional, to be quoted';
@@ -176,6 +179,7 @@ function workCell(line: ListLine, settings: PrintSettings): string {
   const facts = [
     // On a company's list: what finishing it frees up, which is why it comes where it does.
     line.step !== null ? freesText(line.freed) || null : null,
+    featureOn('orders') && !(featureOn('types') && item.kind === 'added_scope') ? orderText(item.poOrCo) || null : null,
     !item.ready && isDay(item.readyBy) ? `Ready by ${dayText(item.readyBy, settings.date, true)}` : null,
     featureOn('hours') && item.hours !== null && item.hours > 0 ? `About ${hoursText(item.hours)}` : null,
   ].filter(Boolean);
@@ -386,6 +390,11 @@ export interface ListDesign {
   details: ListDetail[];
   /** Blank lines under each group, to add anything missing. */
   blankLines: boolean;
+  /**
+   * A request for pricing: each line has a blank for its price in place of ready or waiting, with a
+   * total at the end, and the page says what it is. The items are the scope of work.
+   */
+  pricing?: boolean;
 }
 
 export const DEFAULT_LIST_DESIGN: ListDesign = {
@@ -448,11 +457,13 @@ function groupLines(lines: ListLine[], by: ListGroupBy): LineGroup[] {
 
 /** A list made to order: the items given (filtered already, in floor order), laid out as designed. */
 export function customPrintout(lines: ListLine[], design: ListDesign, settings: CustomPrintSettings): Printout {
-  const has = (d: ListDetail) => design.details.includes(d);
+  // A request for pricing goes to someone who may not have the work: never who has it now, or what
+  // was said back and forth with them.
+  const has = (d: ListDetail) => design.details.includes(d) && !(design.pricing && (d === 'company' || d === 'comments' || d === 'status'));
   const today = settings.date;
   const work = (line: ListLine) => {
     const { item } = line;
-    const parts = [`<div class="rb-work">${esc(item.title)}</div>`];
+    const parts = [`${design.pricing ? '' : priorityTag(line)}<div class="rb-work">${esc(item.title)}</div>`];
     if (has('description') && item.description) parts.push(`<div class="rb-desc">${esc(item.description)}</div>`);
     const meta = [has('location') ? line.room : null, has('company') ? line.company : null, has('type') ? kindText(item) : null]
       .filter((x): x is string => !!x)
@@ -469,6 +480,7 @@ export function customPrintout(lines: ListLine[], design: ListDesign, settings: 
     { label: 'Item', width: '0.5in', cell: (l) => numberCell(l, settings), className: 'rb-num' },
     { label: 'Work', cell: work },
     ...(has('status') ? [{ label: 'Ready', width: '1.45in', cell: status, className: 'rb-small' }] : []),
+    ...(design.pricing ? [{ label: 'Price', width: '1.05in', cell: () => '$<span class="rb-price"></span>' }] : []),
     ...(has('photo') ? photoColumn(settings) : []),
   ];
   const span = columns.length;
@@ -490,14 +502,18 @@ export function customPrintout(lines: ListLine[], design: ListDesign, settings: 
   ].filter(Boolean);
   const sentences: string[] = [];
   if (lines.length === 0) sentences.push('Nothing matches right now.');
+  else if (design.pricing) sentences.push(`${plural(lines.length, 'item')} in ${plural(places, 'location')}. Please price each one as described and shown in its photo.`);
   else if (open.length > 0) sentences.push(`${plural(open.length, 'open item')} in ${plural(places, 'location')}: ${andList(counts)}.`);
   else sentences.push(`${plural(done, 'completed item')} in ${plural(places, 'location')}.`);
-  if (done > 0 && open.length > 0) sentences.push(`Also ${plural(done, 'completed item')}.`);
-  const parts = [header(settings, 'Completion List', title, sentences.join(' '))];
-  if (settings.filters && settings.filters.length > 0) parts.push(`<p class="rb-filters">Filters: ${esc(settings.filters.join(', '))}.</p>`);
+  if (done > 0 && open.length > 0 && !design.pricing) sentences.push(`Also ${plural(done, 'completed item')}.`);
+  const kind = design.pricing ? 'Request for Pricing' : 'Completion List';
+  const parts = [header(settings, kind, title, sentences.join(' '))];
+  if (!design.pricing && settings.filters && settings.filters.length > 0) parts.push(`<p class="rb-filters">Filters: ${esc(settings.filters.join(', '))}.</p>`);
 
-  const groups = groupLines(lines, design.groupBy);
-  if (design.groupBy === 'location') {
+  // Grouping by who has it would name them, and by what it waits on does not matter for a price.
+  const groupBy = design.pricing ? 'location' : design.groupBy;
+  const groups = groupLines(lines, groupBy);
+  if (groupBy === 'location') {
     // Level by level, as the job lists them.
     const floors: { floor: string; groups: LineGroup[] }[] = [];
     for (const g of groups) {
@@ -511,14 +527,19 @@ export function customPrintout(lines: ListLine[], design: ListDesign, settings: 
       parts.push(table(columns, f.groups.map(groupBody).join('')));
     }
   } else if (groups.length > 0) {
-    parts.push(`<h2 class="rb-section">By ${esc(LIST_GROUP_LABELS[design.groupBy])}</h2>`);
+    parts.push(`<h2 class="rb-section">By ${esc(LIST_GROUP_LABELS[groupBy])}</h2>`);
     parts.push(table(columns, groups.map(groupBody).join('')));
+  }
+  if (design.pricing && lines.length > 0) {
+    parts.push('<div class="rb-total"><b>Total</b> $<span class="rb-price"></span></div>');
+    parts.push('<div class="rb-total"><b>Days to Complete</b> <span class="rb-price"></span></div>');
+    parts.push('<p class="rb-section-note">Write in anything you see that is needed and not listed here.</p>');
   }
 
   return {
     title,
-    kind: 'Completion List',
-    fileName: `${safeName(`${settings.job.name} ${title}, ${printDate(settings.date).replace(',', '')}`)}.pdf`,
+    kind,
+    fileName: `${safeName(`${settings.job.name} ${design.pricing ? 'Request for Pricing, ' : ''}${title}, ${printDate(settings.date).replace(',', '')}`)}.pdf`,
     body: parts.join(''),
   };
 }
@@ -880,6 +901,9 @@ export const PRINT_CSS = `
 .rb-small{font-size:9pt}
 .rb-late{font-weight:700}
 .rb-work{font-weight:700}
+.rb-priority{display:inline-block;margin-bottom:2pt;padding:0 3pt;border:0.75pt solid #A8321E;border-radius:2pt;font-size:7pt;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#A8321E}
+.rb-total{margin-top:10pt;text-align:right}
+.rb-total .rb-price{width:1.4in}
 .rb-desc{margin-top:1pt}
 .rb-note{margin-top:2pt;font-size:9pt;color:#4E7A8C}
 .rb-meta{margin-top:2pt;font-size:9pt;color:#4E7A8C}

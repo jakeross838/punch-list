@@ -9,7 +9,10 @@
 // lists. Opened from the camera on a walk, Done goes back to the camera. A draft whose photo is of
 // something already on the list can put the photo on that item instead. More makes it a priority or
 // copies it; Copy to Another Company makes the same item, photos and all, for someone else, so work
-// that takes three companies is three items, one on each one's list.
+// that takes three companies is three items, one on each one's list. New Item From Photo marks the
+// same photo up again for other work it shows. What Comes Next lists the work that waits on this item
+// and adds the next step, which becomes ready when this one is complete. Part Done, beside Complete,
+// splits off what is finished.
 
 import {
   assigneeFields,
@@ -19,6 +22,8 @@ import {
   complete,
   copyFor,
   featureOn,
+  freedWork,
+  freesText,
   hoursText,
   itemComments,
   itemNumberLabel,
@@ -32,6 +37,7 @@ import {
   sortItems,
   tidyItem,
   tradeRanks,
+  whatFollows,
   type Item,
   type ItemFields,
   type Mark,
@@ -48,8 +54,10 @@ import { draftFill, isFilling, useDraftFill } from '@/components/draftFill';
 import { DoneCheckLine } from '@/components/DoneCheck';
 import { ItemEditor, type EditorSet } from '@/components/ItemEditor';
 import { itemStatus } from '@/components/ItemRow';
-import { EDITABLE, fieldsOf, sameValue, useFormOptions, type ItemDraft } from '@/components/ItemForm';
+import { blankDraft, EDITABLE, fieldsOf, sameValue, useFormOptions, type ItemDraft } from '@/components/ItemForm';
 import { MarkupEditor } from '@/components/MarkupEditor';
+import { NextStepSheet } from '@/components/NextStepSheet';
+import { PartDoneSheet } from '@/components/PartDoneSheet';
 import type { Picture } from '@/components/cropPicture';
 import { useFillIn } from '@/components/useFillIn';
 import { useRelease } from '@/components/useItemActions';
@@ -226,10 +234,18 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
   }
   const [viewing, setViewing] = useState<Photo | null>(null);
   const [marking, setMarking] = useState<Photo | null>(null);
+  // The same photo, clean, being marked up for another item.
+  const [reusing, setReusing] = useState<Photo | null>(null);
+  const [nextStep, setNextStep] = useState(false);
+  const [partDone, setPartDone] = useState(false);
   const [moving, setMoving] = useState(false);
   // Copy to Another Company: who gets the copy.
   const [copyingTo, setCopyingTo] = useState(false);
   const options = useFormOptions(jobId, item.locationId);
+  // What comes after it: the open items that wait on this one.
+  const follows = item.status === 'open' ? whatFollows(item.id, items) : [];
+  const holdsUp = item.status === 'open' ? freesText(freedWork(items).get(item.id) ?? { items: 0, hours: 0 }) : '';
+  const listed = item.status === 'open' && !item.unfinished;
   const fromCamera = from === 'camera';
 
   const photo: Photo | undefined = photos[Math.min(shown, photos.length - 1)];
@@ -323,6 +339,23 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
     setMarking(null);
   }
 
+  /** The photo without its marks, marked up again, as a new item in the same location to fill in. */
+  async function newFromPhoto(marks: Mark[], picture?: Picture) {
+    const from = reusing;
+    if (!from) return;
+    setReusing(null);
+    try {
+      const { locationId, ...fields } = { ...blankDraft(item.locationId), unfinished: true };
+      const id = await data.createItem({ ...fields, jobId, locationId, source: 'walk' });
+      await data.addPhotos([{ jobId, itemId: id, uri: picture?.uri ?? from.uri, width: picture?.width ?? from.width, height: picture?.height ?? from.height, marks }]);
+      haptic.success();
+      router.push({ pathname: '/jobs/[jobId]/items/[itemId]', params: { jobId, itemId: id, ...(fromCamera ? { from: 'camera' } : {}) } });
+    } catch {
+      haptic.warning();
+      feedback.toast({ message: 'The new item was not made. Try again.' });
+    }
+  }
+
   function goNext() {
     // Checked over: saving tidies the draft, which puts it on the lists once it has everything.
     live.set({});
@@ -408,7 +441,19 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
         ? [{ kind: 'button', label: `Next (${unfinished.length} more)`, icon: 'chevron.right', variant: 'prominent', onPress: goNext, testID: 'next-unfinished' }]
         : [{ kind: 'button', label: 'Done', icon: 'checkmark', variant: 'prominent', onPress: goNext, testID: 'done-unfinished' }]
       : item.status === 'open'
-        ? [{ kind: 'button', label: 'Complete', icon: 'checkmark', variant: 'prominent', onPress: () => void markComplete(), testID: 'mark-complete' }]
+        ? [
+            {
+              kind: 'button',
+              label: 'Part Done',
+              variant: 'plain',
+              onPress: () => {
+                live.flush();
+                setPartDone(true);
+              },
+              testID: 'part-done',
+            },
+            { kind: 'button', label: 'Complete', icon: 'checkmark', variant: 'prominent', onPress: () => void markComplete(), testID: 'mark-complete' },
+          ]
         : item.status === 'complete'
           ? [{ kind: 'button', label: 'Reopen', icon: 'undo', variant: 'plain', onPress: () => void setStatus(reopen), testID: 'reopen' }]
           : [{ kind: 'button', label: 'Restore to List', icon: 'undo', variant: 'plain', onPress: () => void setStatus(restore), testID: 'restore' }];
@@ -579,10 +624,10 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
       ) : null}
       {photo && !looks ? (
         <View style={styles.photoActions}>
-          <Touchable feedback="opacity" onPress={() => setMarking(photo)} accessibilityRole="button" accessibilityLabel="Mark Up" testID="mark-up" style={styles.photoAction}>
+          <Touchable feedback="opacity" onPress={() => setMarking(photo)} accessibilityRole="button" accessibilityLabel={photo.marks.length > 0 ? 'Edit Marks' : 'Mark Up'} testID="mark-up" style={styles.photoAction}>
             <Icon name="pencil.tip" size={14} color={colors.label} />
             <Text variant="button" color={colors.label}>
-              Mark Up
+              {photo.marks.length > 0 ? 'Edit Marks' : 'Mark Up'}
             </Text>
           </Touchable>
           <Touchable feedback="opacity" onPress={() => addPhoto()} accessibilityRole="button" accessibilityLabel="Add Photo" testID="add-photo" style={styles.photoAction}>
@@ -596,6 +641,24 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
               <Icon name="checkmark" size={14} color={colors.label} weight="medium" />
               <Text variant="button" color={colors.label}>
                 Done Photo
+              </Text>
+            </Touchable>
+          ) : null}
+          {item.status === 'open' && photo.uri !== '' ? (
+            <Touchable
+              feedback="opacity"
+              onPress={() => {
+                live.flush();
+                setReusing(photo);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Use this photo for another item"
+              testID="photo-new-item"
+              style={styles.photoAction}
+            >
+              <Icon name="copy" size={14} color={colors.label} />
+              <Text variant="button" color={colors.label}>
+                New Item From Photo
               </Text>
             </Touchable>
           ) : null}
@@ -621,6 +684,7 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
           fillIn={!looks && filler.can && photo && !filling ? { busy: filler.busy, onPress: () => void filler.fillIn(photo, live.value, (patch) => live.set(patch)) } : undefined}
           onTwin={!looks && item.unfinished && item.status === 'open' && photos.length > 0 ? { label: 'Add the photo to it instead.', onPress: (twin) => void moveTo(twin) } : undefined}
           askClaude={!looks && item.unfinished && item.status === 'open'}
+          holdsUp={holdsUp || undefined}
           photoUri={photo?.uri ?? null}
         >
           {targets.length > 0 && !looks ? (
@@ -628,7 +692,33 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
               <ListRow title={`Add to an Item in ${room?.label ?? 'This Location'}`} icon="plus" accessory="chevron" onPress={() => setMoving(true)} testID="add-to-item" />
             </ListSection>
           ) : null}
-          {item.status !== 'removed' ? (
+          {listed && (follows.length > 0 || !looks) ? (
+            <ListSection header="What Comes Next" footer={follows.length > 0 ? 'Ready when this one is complete.' : 'Like paint after a drywall repair. It becomes ready by itself when this one is complete.'} testID="what-comes-next">
+              {follows.map((f) => (
+                <ListRow
+                  key={f.id}
+                  title={f.title || 'A draft'}
+                  subtitle={options.assigneeName(f) ?? 'Not assigned yet'}
+                  accessory="chevron"
+                  onPress={() => router.push({ pathname: '/jobs/[jobId]/items/[itemId]', params: { jobId, itemId: f.id } })}
+                  testID={`follows-${f.id}`}
+                />
+              ))}
+              {looks ? null : (
+                <ListRow
+                  title="Add the Next Step"
+                  icon="plus"
+                  tone="tint"
+                  onPress={() => {
+                    live.flush();
+                    setNextStep(true);
+                  }}
+                  testID="add-next-step"
+                />
+              )}
+            </ListSection>
+          ) : null}
+          {item.status !== 'removed' && (featureOn('checklist') || (item.checklist ?? []).length > 0) ? (
             <View style={styles.checklist}>
               <Checklist value={item.checklist ?? []} onChange={(checklist) => void data.updateItem(item.id, { checklist })} editable={item.status === 'open' && !looks} />
             </View>
@@ -690,6 +780,16 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
           </>
         ) : null}
       </Modal>
+      <Modal visible={!!reusing} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setReusing(null)}>
+        {reusing ? (
+          <>
+            <StatusBar style="light" />
+            <MarkupEditor shot={{ uri: reusing.uri, width: reusing.width, height: reusing.height, marks: [] }} retakeLabel="Cancel" doneLabel="Next" onRetake={() => setReusing(null)} onDone={(marks, picture) => void newFromPhoto(marks, picture)} />
+          </>
+        ) : null}
+      </Modal>
+      <NextStepSheet jobId={jobId} item={item} photos={photos} visible={nextStep} onClose={() => setNextStep(false)} />
+      <PartDoneSheet jobId={jobId} item={item} photos={photos} visible={partDone} onClose={() => setPartDone(false)} />
       <OptionPicker
         visible={moving}
         title="Add to an Item"
@@ -725,7 +825,7 @@ const styles = StyleSheet.create({
   photoBlock: { marginHorizontal: layout.margin },
   count: { position: 'absolute', left: 8, bottom: 8, paddingHorizontal: 7, paddingVertical: 3, backgroundColor: 'rgba(19, 32, 40, 0.78)' },
   // Under the photo, so they never cover its marks.
-  photoActions: { flexDirection: 'row', gap: 8, marginTop: 10, marginHorizontal: layout.margin },
+  photoActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, marginHorizontal: layout.margin },
   photoAction: { height: 36, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, backgroundColor: colors.cell, borderWidth: 1, borderColor: colors.borderStrong },
   noPhoto: {
     marginHorizontal: layout.margin,

@@ -19,11 +19,13 @@ import {
   companyList,
   complete,
   dropAt,
+  freedWork,
   GROUP_LABELS,
   groupItems,
   holdNames,
   isAdmin,
   isFiltered,
+  isPriority,
   keepTogether,
   keyName,
   neighborRooms,
@@ -80,15 +82,16 @@ interface Section {
   data: Item[];
 }
 
-type State = "ready" | "waiting" | "check";
+type State = "ready" | "waiting" | "check" | "priority";
 const STATES: readonly (readonly [State, string])[] = [
   ["ready", "Ready"],
   ["waiting", "Waiting"],
   ["check", "To Check"],
+  ["priority", "Priority"],
 ];
 
 /** Which state an open item is in, for the Ready, Waiting and To Check lists. To Check: the company says it is done. */
-export function stateOf(item: Item): State | null {
+export function stateOf(item: Item): Exclude<State, "priority"> | null {
   if (item.status !== "open" || item.unfinished) return null;
   if (item.markedDoneAt) return "check";
   return item.ready ? "ready" : "waiting";
@@ -165,18 +168,21 @@ export default function GroupScreen() {
     [people],
   );
 
+  // What each item holds up, anywhere on the job: that makes it a priority by itself.
+  const freed = useMemo(() => freedWork(items), [items]);
   const stateCounts = useMemo(() => {
-    const n: Record<State, number> = { ready: 0, waiting: 0, check: 0 };
+    const n: Record<State, number> = { ready: 0, waiting: 0, check: 0, priority: 0 };
     for (const i of items) {
       const st = stateOf(i);
       if (st) n[st] += 1;
+      if (st && isPriority(i, freed.get(i.id))) n.priority += 1;
     }
     return n;
-  }, [items]);
+  }, [items, freed]);
   const listed = drafts
     ? sortItems(items.filter((i) => i.unfinished && i.status === "open"))
     : stateList
-      ? sortItems(items.filter((i) => stateOf(i) === stateList))
+      ? sortItems(items.filter((i) => (stateList === "priority" ? stateOf(i) !== null && isPriority(i, freed.get(i.id)) : stateOf(i) === stateList)), undefined, freed)
       : (group?.items ?? []);
   // A company's list goes in the order to do the work, numbered the same as on its printed list
   // and its page: what is ready first, starting with whatever holds up the most other work.
@@ -186,7 +192,6 @@ export default function GroupScreen() {
     const lines = [...list.ready, ...list.waiting.flatMap((g) => g.lines)];
     return {
       step: new Map(lines.flatMap((l) => (l.step !== null ? [[l.item.id, l.step] as const] : []))),
-      freed: new Map(lines.map((l) => [l.item.id, l.freed])),
     };
   }, [by, drafts, stateList, key, items, locations, companies, trades]);
   const open = listed
@@ -246,7 +251,7 @@ export default function GroupScreen() {
   const meta = drafts ? null : (
     <MetaLine
       facts={[
-        { text: `${openNow.length} ${stateList === "ready" ? "ready" : stateList === "waiting" ? "waiting" : stateList === "check" ? "to check" : "open"}`, color: stateList === "ready" ? colors.ok : colors.label },
+        { text: `${openNow.length} ${stateList === "ready" ? "ready" : stateList === "waiting" ? "waiting" : stateList === "check" ? "to check" : stateList === "priority" ? "to do first" : "open"}`, color: stateList === "ready" ? colors.ok : colors.label },
         !stateList && readyNow > 0 ? { text: `${readyNow} ready`, color: colors.ok } : null,
       ]}
     />
@@ -469,12 +474,30 @@ export default function GroupScreen() {
     }
   };
   const inLocation = !!room && !drafts && !stateList;
+  // Everything open here goes to someone else at once: all of it picked, and who to asked straight away.
+  const reassignAll = () => {
+    startPicking();
+    setPicked(new Set(pickable.map((i) => i.id)));
+    setSheet("assign");
+  };
+  const canReassign = by === "company" && !drafts && !stateList && open.length > 0;
   const right: BarItem[] = looks
     ? []
     : selecting
     ? [{ kind: "button", label: "Done", variant: "prominent", onPress: stopPicking, testID: "select-done" }]
     : [
         ...(open.length > 0 ? [{ kind: "button" as const, label: "Select", onPress: () => startPicking(), testID: "select" }] : []),
+        ...(canReassign
+          ? [
+              {
+                kind: "menu" as const,
+                label: "More",
+                icon: "ellipsis" as const,
+                testID: "list-more",
+                groups: [{ actions: [{ label: "Give All to Someone Else", icon: "person" as const, onPress: reassignAll, testID: "list-reassign" }] }],
+              },
+            ]
+          : []),
         ...(inLocation
           ? [
               {
@@ -509,7 +532,7 @@ export default function GroupScreen() {
         assignee={assigneeFor(item)}
         note={noteFor(item)}
         step={section.kind === "open" && !selecting ? work?.step.get(item.id) : undefined}
-        freed={section.kind === "open" ? work?.freed.get(item.id) : undefined}
+        freed={section.kind === "open" ? freed.get(item.id) : undefined}
         first={index === 0}
         last={index === section.data.length - 1}
         checking={actions.checking.has(item.id)}
@@ -626,6 +649,7 @@ export default function GroupScreen() {
                           holds={holds}
                           location={locationFor(item)}
                           assignee={assigneeFor(item)}
+                          freed={freed.get(item.id)}
                           first
                           last
                           checking={false}

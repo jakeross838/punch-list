@@ -48,6 +48,12 @@ export function freedWork(items: Pick<Item, 'id' | 'status' | 'waitingOnItems' |
   return out;
 }
 
+/**
+ * Work that other work waits on is a priority by itself, for as long as it holds something up; so is
+ * an item someone marked Priority.
+ */
+export const isPriority = (item: Pick<Item, 'priority'>, freed: Freed | undefined): boolean => !!item.priority || (freed?.items ?? 0) > 0;
+
 /** What the order goes by, for one item. */
 export interface WorkFacts {
   ready: boolean;

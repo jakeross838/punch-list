@@ -1,6 +1,7 @@
 // One item in a list, Site Office style: the square box to check it off, the title, then a status
 // pill (Ready, Waiting, To Be Quoted, Draft, Complete) with a short mono note beside it: what it
-// waits on, or what a draft still needs. Where it is and who does it go under that in lists that are
+// waits on, or what a draft still needs. Priority comes before it, for an item marked so and for any
+// work that other work waits on. Where it is and who does it go under that in lists that are
 // not one location's or one company's. Its photo sits at the end; an open item with no photo yet has
 // an empty dashed slot: tap it to take the photo. How many comments it has shows too. Swipe left for
 // Ready and Remove. Rows sit in a white panel, every other one striped; the first and last close the
@@ -12,6 +13,7 @@ import {
   freesText,
   holdText,
   hoursText,
+  isPriority,
   isPriced,
   kindText,
   missingDetails,
@@ -123,7 +125,7 @@ export const ItemRow = memo(function ItemRow({
   completedBy?: string;
   /** Its place in the order to do the company's work, on a company's list: 1 first. */
   step?: number;
-  /** What finishing it frees up, on a company's list. */
+  /** What finishing it frees up: work that other work waits on shows as a priority. */
   freed?: Freed;
 }) {
   const done = item.status === 'complete' || checking;
@@ -137,7 +139,8 @@ export const ItemRow = memo(function ItemRow({
   const kind = item.kind === 'completion' || item.unfinished ? undefined : status.tone === 'quote' ? 'Additional' : kindText(item);
   const time = featureOn('hours') && item.hours !== null && item.hours > 0 && open ? hoursText(item.hours) : undefined;
   const frees = open && freed ? freesText(freed) || undefined : undefined;
-  const where = [frees, location, assignee, kind, time].filter(Boolean).join(' · ');
+  const where = [location, assignee, frees, kind, time].filter(Boolean).join(' · ');
+  const priority = open && !item.unfinished && isPriority(item, freed);
   const numbered = open && !!step && !select;
   const confirmed = open && !!item.confirmedAt && !item.markedDoneAt && !item.unfinished;
   const talk = comments > 0 ? commentCountText(comments) : undefined;
@@ -150,7 +153,7 @@ export const ItemRow = memo(function ItemRow({
         ]
       : [];
   const slot = !photo && !!onAddPhoto && open && !select && !looks;
-  const said = [numbered ? `Number ${step}` : null, title, item.priority ? 'Priority' : null, status.text, confirmed ? 'Confirmed by the company' : null, status.note, where, talk]
+  const said = [numbered ? `Number ${step}` : null, title, priority ? 'Priority' : null, status.text, confirmed ? 'Confirmed by the company' : null, status.note, where, talk]
     .filter(Boolean)
     .join(', ');
 
@@ -189,13 +192,13 @@ export const ItemRow = memo(function ItemRow({
                   {step}
                 </Text>
               ) : null}
-              {item.priority && open ? <View style={styles.priority} accessibilityLabel="Priority" /> : null}
               {starred ? <Icon name="star" size={13} color={colors.label} weight="semibold" style={styles.star} /> : null}
               <Text numberOfLines={2} color={done || !item.title ? colors.secondary : colors.label} style={[styles.title, done ? styles.crossed : null]}>
                 {title}
               </Text>
             </View>
             <View style={styles.statusLine}>
+              {priority ? <Pill text="Priority" tone="late" /> : null}
               <Pill text={status.text} tone={status.tone} />
               {confirmed ? <Pill text="Confirmed" tone="ok" /> : null}
               {status.note ? (
@@ -257,7 +260,6 @@ const styles = StyleSheet.create({
   text: { flex: 1, minWidth: 0, gap: 5 },
   titleLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   title: { flex: 1 },
-  priority: { width: 6, height: 6, marginTop: 7, backgroundColor: colors.destructive },
   star: { marginTop: 3 },
   step: {
     minWidth: 22,

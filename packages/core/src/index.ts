@@ -47,3 +47,5 @@ export * from './notify';
 export * from './getStarted';
 export * from './help';
 export * from './exportAll';
+export * from './names';
+export * from './nextStep';

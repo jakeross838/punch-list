@@ -16,7 +16,7 @@ const { chromium } = createRequire(import.meta.url)('playwright') as typeof impo
 // Owner's Page switched off (packages/core/src/features.ts). A step about a part that is off checks
 // that the part is not there instead.
 const BUILT = (process.env.EXPO_PUBLIC_FEATURES ?? '').split(',').map((s) => s.trim().toLowerCase());
-const on = (part: 'types' | 'hours' | 'visits' | 'ownerPage') => BUILT.includes('all') || BUILT.includes(part.toLowerCase());
+const on = (part: 'types' | 'checklist' | 'hours' | 'visits' | 'ownerPage') => BUILT.includes('all') || BUILT.includes(part.toLowerCase());
 
 const root = process.cwd();
 const page = readFileSync(join(root, 'local', 'preview', 'index.html'));
@@ -422,11 +422,14 @@ async function main(): Promise<void> {
         await app.getByRole('tab', { name: 'Incomplete' }).click();
         await app.getByTestId('field-po').waitFor({ state: 'detached' });
       } else {
-        // Switched off: no type to pick and no order to give.
+        // Switched off: no type to pick. The order is there on its own, never needed.
+        await app.getByText('Purchase or Change Order').last().waitFor();
+        await app.getByTestId('order-co').last().click();
+        await app.getByTestId('field-po').last().fill('14');
+        await app.getByTestId('field-po').last().blur();
+        await settle(200);
         if ((await app.getByTestId('kind').count()) !== 0) throw new Error('The form still asks for the type');
         if ((await app.getByRole('tab', { name: 'Additional' }).count()) !== 0) throw new Error('The form still offers Additional');
-        if ((await app.getByTestId('field-po').count()) !== 0) throw new Error('The form still asks for an order number');
-        if ((await app.getByTestId(/^order-(po|vpo|co)$/).count()) !== 0) throw new Error('The form still lists the orders');
       }
       // Leave and come back: the changes were saved as they were made, and the row says them.
       await app.getByTestId('back').last().click();
@@ -522,10 +525,31 @@ async function main(): Promise<void> {
       // Redo puts the line back, and Undo takes it off again.
       await app.getByTestId('markup-redo').click();
       await app.getByTestId('markup-undo').click();
-      // A measurement, under More: the size is written out on the photo as it is typed.
-      await app.getByTestId('tool-more').click();
+      // Every tool is in the row: a rectangle stays picked once drawn, to be dragged by its corner or
+      // its line, and the next drag anywhere else draws again.
+      await app.getByTestId('tool-box').click();
+      await drag([0.1, 0.62], [0.4, 0.74]);
+      await app.getByTestId('markup-picked').waitFor();
+      await drag([0.4, 0.74], [0.5, 0.8]);
+      await app.getByTestId('markup-picked').waitFor();
+      await shot('11d-rectangle');
+      await app.getByTestId('markup-delete').click();
+      await app.getByTestId('tool-line').click();
+      await app.getByTestId('color-blue').click();
+      await drag([0.6, 0.65], [0.9, 0.65]);
+      await app.getByTestId('markup-picked').waitFor();
+      await app.getByTestId('tool-highlight').click();
+      await app.getByText('Drag over the area to highlight it.').waitFor();
+      if ((await app.getByTestId('color-yellow').getAttribute('aria-checked')) !== 'true') throw new Error('Highlight does not start yellow');
+      await drag([0.6, 0.72], [0.9, 0.72]);
+      if ((await app.getByTestId('markup-picked').count()) !== 0) throw new Error('A highlight stayed picked');
       await settle(200);
-      await shot('11d-more-tools');
+      await shot('11e-line-and-highlight');
+      await app.getByTestId('markup-undo').click();
+      await app.getByTestId('markup-undo').click();
+      await app.getByTestId('tool-circle').click();
+      await app.getByTestId('color-red').click();
+      // A measurement: the size is written out on the photo as it is typed.
       await app.getByTestId('tool-measure').click();
       await app.getByText('Drag from one end to the other, then type the size.').waitFor();
       await drag([0.12, 0.58], [0.88, 0.58]);
@@ -541,8 +565,7 @@ async function main(): Promise<void> {
       await settle(300);
       await shot('12-measure');
       await app.getByTestId('markup-size-add').click();
-      // Numbered spots, under More: one tap each.
-      await app.getByTestId('tool-more').click();
+      // Numbered spots: one tap each.
       await app.getByTestId('tool-number').click();
       await app.getByText('Tap each spot to number it.').waitFor();
       for (const x of [0.28, 0.5, 0.72]) await drag([x, 0.8], [x, 0.8]);
@@ -1703,7 +1726,7 @@ async function main(): Promise<void> {
       await app.getByTestId('group-room-1').waitFor();
       await settle();
     });
-    await step('a priority shows on its row, and a checklist ticks off inside an item', async () => {
+    await step('a priority shows on its row, and a checklist ticks off inside an item while it is switched on', async () => {
       // On the job after the steps before; from the list of jobs on a quick run.
       if ((await app.getByTestId('group-room-1').count()) === 0) await app.getByTestId('job-job-preview').click();
       await app.getByTestId('group-room-1').click();
@@ -1718,6 +1741,11 @@ async function main(): Promise<void> {
         if (!on) return;
       };
       await priority(true);
+      if (!on('checklist')) {
+        // Put away: What Comes Next and Part Done took its place.
+        await app.getByTestId('what-comes-next').last().waitFor();
+        if ((await app.getByTestId('step-add').count()) !== 0) throw new Error('An item still has the checklist');
+      } else {
       // Two steps, one ticked off.
       const add = app.getByTestId('step-add');
       await add.scrollIntoViewIfNeeded();
@@ -1732,13 +1760,14 @@ async function main(): Promise<void> {
       if ((await app.getByTestId('step-0').getAttribute('aria-checked')) !== 'true') throw new Error('The step did not tick off');
       await settle(400);
       await shot('93-checklist');
+      }
       await app.getByTestId('back').last().click();
-      await lights.getByLabel('Priority', { exact: true }).waitFor();
+      await lights.getByText('Priority', { exact: true }).waitFor();
       await settle(400);
       await shot('94-priority-row');
       await priority(false);
       await app.getByTestId('back').last().click();
-      await lights.getByLabel('Priority', { exact: true }).waitFor({ state: 'detached' });
+      await lights.getByText('Priority', { exact: true }).waitFor({ state: 'detached' });
       await app.getByTestId('back').last().click();
       await app.getByTestId('group-room-1').waitFor();
       await settle();
@@ -1767,6 +1796,138 @@ async function main(): Promise<void> {
       if (!file.data.includes('Adjust cabinet door')) throw new Error('The spreadsheet is missing an item');
       await app.getByTestId('spreadsheet-close').click();
       await app.getByTestId('spreadsheet-sheet').waitFor({ state: 'detached' });
+      await app.getByTestId('tab-jobs').last().click();
+      await app.getByTestId('group-room-1').waitFor();
+      await settle();
+    });
+    await step('New: Add the Next Step, New Item From Photo and Part Done on an item, one name for the same work, and what holds up other work is a priority', async () => {
+      if ((await app.getByTestId('group-room-1').count()) === 0) await app.getByTestId('job-job-preview').click();
+      await app.getByTestId('group-room-1').click();
+      await settle(400);
+      // An open item with a photo, not waiting on anything.
+      const first = app.getByTestId('item-item-2');
+      const title = 'Drywall repair around right sconce and touchup wall';
+      await first.click();
+      await seen('field-title').fill(title);
+      await seen('field-title').blur();
+      await settle(300);
+      await seen('add-next-step').scrollIntoViewIfNeeded();
+      await settle(200);
+      await shot('99n1-what-comes-next');
+      await seen('add-next-step').click();
+      await app.getByTestId('next-step-sheet').waitFor();
+      await settle(500);
+      await app.getByTestId('next-step-title').fill('Paint new drywall');
+      await app.getByTestId('next-step-assigned').click();
+      await app.getByRole('button', { name: /Triple H Painting/ }).last().click();
+      await settle(500);
+      await shot('99n2-next-step');
+      await app.getByTestId('next-step-add').click();
+      await app.getByTestId('next-step-sheet').waitFor({ state: 'detached' });
+      const follow = seen('what-comes-next').getByText('Paint new drywall');
+      await follow.waitFor();
+      // What holds it up is a priority now, on its row and in the Priority list, by itself.
+      await app.getByTestId('back').last().click();
+      await first.getByText('Priority', { exact: true }).waitFor();
+      await first.getByText(/· Holds up 1 item|^Holds up 1 item/).waitFor();
+      await settle(400);
+      await shot('99n3-holds-up');
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('open-priority').waitFor();
+      await settle(300);
+      await shot('99n4-priority-on-job');
+      await app.getByTestId('open-priority').click();
+      await seen('item-item-2').waitFor();
+      await settle(300);
+      await shot('99n5-priority-list');
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('group-room-1').click();
+      await first.click();
+      // Part Done: the title's two parts, one checked off, the other stays open.
+      await seen('part-done').click();
+      await app.getByTestId('part-done-sheet').waitFor();
+      await app.getByTestId('part-check-0').click();
+      if ((await app.getByTestId('part-left-title').inputValue()) !== 'Touchup wall') throw new Error(`Part Done says ${await app.getByTestId('part-left-title').inputValue()} is left`);
+      await settle(400);
+      await shot('99n6-part-done');
+      await app.getByTestId('part-done-save').click();
+      await app.getByTestId('part-done-sheet').waitFor({ state: 'detached' });
+      await app.getByText('Drywall repair around right sconce is complete. Touchup wall is still open.').waitFor();
+      if ((await seen('field-title').inputValue()) !== 'Touchup wall') throw new Error('The item did not keep what is left');
+      await follow.waitFor();
+      // The same work written another way takes the name in use, with a way back.
+      await seen('field-title').fill('Paint new sheetrock');
+      await seen('field-title').blur();
+      await app.getByTestId('renamed-note').waitFor();
+      if ((await seen('field-title').inputValue()) !== 'Paint new drywall') throw new Error('The title did not take the name in use');
+      await settle(300);
+      await shot('99n7-one-name');
+      await app.getByTestId('renamed-keep').click();
+      if ((await seen('field-title').inputValue()) !== 'Paint new sheetrock') throw new Error('Keep Mine did not keep the title');
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('group-room-1').waitFor();
+      await settle();
+    });
+    await step('New: the same photo marked up again for another item', async () => {
+      if ((await app.getByTestId('group-room-5').count()) === 0) await app.getByTestId('job-job-preview').click();
+      await app.getByTestId('group-room-5').click();
+      await app.getByTestId(/^item-/).filter({ has: app.locator('img') }).first().click();
+      await seen('photo-new-item').waitFor();
+      await settle(500);
+      await shot('99n8-photo-buttons');
+      await seen('photo-new-item').click();
+      await app.getByTestId('markup-canvas').waitFor();
+      await settle(500);
+      await app.getByTestId('tool-arrow').click();
+      const area = await app.getByTestId('markup-canvas').boundingBox();
+      if (!area) throw new Error('No photo to mark up');
+      await tab.mouse.move(area.x + area.width * 0.2, area.y + area.height * 0.2);
+      await tab.mouse.down();
+      await tab.mouse.move(area.x + area.width * 0.6, area.y + area.height * 0.6, { steps: 6 });
+      await tab.mouse.up();
+      await app.getByTestId('markup-next').click();
+      await app.getByTestId('markup-canvas').waitFor({ state: 'detached' });
+      await settle(900);
+      await seen('mark-up').getByText('Edit Marks').waitFor();
+      await app.getByText(/^Draft/).last().waitFor();
+      await shot('99n9-new-item-from-photo');
+      await seen('item-more').click();
+      await seen('remove').click();
+      await settle(600);
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('group-room-5').waitFor();
+      await settle();
+    });
+    await step('New: a company\'s whole list goes to someone else at once, and a list goes out as a request for pricing', async () => {
+      if ((await app.getByTestId('group-room-1').count()) === 0) await app.getByTestId('job-job-preview').click();
+      await app.getByRole('tab', { name: 'Assigned To' }).click();
+      await app.getByTestId(/^group-/).filter({ hasText: 'Volcano Stone' }).first().click();
+      await seen('list-more').click();
+      await app.getByTestId('list-reassign').click();
+      await app.getByText(/^Assign .* To$/).waitFor();
+      await settle(500);
+      await shot('99na-give-all');
+      await app.getByRole('button', { name: 'Cancel' }).last().click();
+      await settle(400);
+      await app.getByTestId('select-done').click();
+      await app.getByTestId('back').last().click();
+      await app.getByRole('tab', { name: 'Location' }).click();
+      await app.getByTestId('tab-send').last().click();
+      await app.getByTestId('make-list').last().click();
+      await app.getByTestId('export-pricing').scrollIntoViewIfNeeded();
+      await app.getByTestId('export-pricing').click();
+      await settle(300);
+      await shot('99nb-pricing-switch');
+      await app.getByTestId('export-preview').click();
+      await app.getByTestId('list-preview').waitFor();
+      await settle(900);
+      await shot('99nc-request-for-pricing');
+      await app.getByTestId('preview-done').click();
+      await app.getByTestId('list-preview').waitFor({ state: 'detached' });
+      await app.getByTestId('export-cancel').click().catch(() => undefined);
+      await settle(400);
       await app.getByTestId('tab-jobs').last().click();
       await app.getByTestId('group-room-1').waitFor();
       await settle();
@@ -2395,7 +2556,6 @@ async function main(): Promise<void> {
       await settle(500);
       const upright = await app.getByTestId('markup-photo').boundingBox();
       if (!upright || upright.width >= upright.height) throw new Error('The towel bar photo is not upright to start');
-      await app.getByTestId('tool-more').click();
       await app.getByTestId('markup-crop').click();
       await app.getByTestId('crop-touch').waitFor();
       await settle(400);
@@ -2962,7 +3122,7 @@ async function main(): Promise<void> {
     await step('New: the free trial: Me says the days left, and once it is over everyone looks and comments', async () => {
       await toMe();
       await app.getByTestId('plan').getByText(/^Free Trial, 2[34] days left$/).waitFor();
-      await app.getByText(/^The free trial ends on [A-Z][a-z]+ \d+\. Then your company needs a plan/).waitFor();
+      await app.getByText(/^The free trial ends on [A-Z][a-z]+ \d+(, \d{4})?\. Then your company needs a plan/).waitFor();
       await app.getByTestId('preview-trial-over').click();
       await app.getByTestId('plan').getByText('Free Trial Ended').waitFor();
       await settle(400);
@@ -3145,14 +3305,10 @@ async function main(): Promise<void> {
       await app.getByTestId('camera-last').click();
       await app.getByTestId('done-camera').waitFor();
       await settle(1500);
-      if (!on('types') && !on('hours')) {
-        // A company with no fields of its own, the parts switched off: nothing to open under Details, and Priority is on the form itself.
-        if ((await app.getByTestId('item-details').filter({ visible: true }).count()) !== 0) throw new Error('Details still shows with nothing under it');
-        await app.getByTestId('field-priority').last().waitFor();
-        await shot('86c0-item-form-trimmed');
-      } else {
-        await app.getByTestId('item-details').last().waitFor();
-      }
+      // Details stays closed: the order it belongs to and Priority are under it, for when they are wanted.
+      await app.getByTestId('item-details').last().waitFor();
+      if ((await app.getByTestId('field-priority').filter({ visible: true }).count()) !== 0) throw new Error('Details is open before it is tapped');
+      if (!on('types') && !on('hours')) await shot('86c0-item-form-trimmed');
       await app.getByTestId('pick-assigned').last().click();
       await app.getByTestId('picker-search').last().fill('Harbor Glass');
       await app.getByTestId('picker-add').click();

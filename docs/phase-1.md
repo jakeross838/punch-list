@@ -459,6 +459,32 @@ Jake: "Can you clear all items out of fish, I want to start fresh and make a lis
   - The titles the form offers while typing come from items that are on a list (`knownTitles` leaves out removed ones). With this list off, the company's known titles are only the second job's few, until the new list grows. The standard titles (Item Form) would fill that in, and the company still has none.
   - Bringing this job up to date from Buildertrend (`setup.md`) has never been run on a job whose items are all removed. Rehearse it on a local copy before it is ever run on this one again.
 
+## Jake's own walk (21 December 2026)
+
+Jake walked the first job himself on 17 and 18 December with build 19 (45 items on a new copy of the job) and sent thirty notes. Each was checked against the app and against what he had made. This round is what needed no change to the database; it is built and checked, and not live.
+
+**Built**
+
+- **Markup.** The rectangle was under More, and he had drawn his by hand with Draw. Every tool is now in one row that slides sideways: Circle, Arrow, Rectangle, Line, Text, Draw, Highlight, Measure, Number and Crop, with orange, green and blue added. Marks could always be moved, stretched and recolored after a tap, on a saved photo too, but nothing said so: a shape now stays picked as it is drawn, with its corners showing, and a photo that has marks says Edit Marks.
+- **What Comes Next,** on an item: Add the Next Step makes the item that follows (paint after a drywall repair) in the same location with the same photo, waiting on this one, so it is ready by itself when this one is complete. It offers the trades that have followed this trade on the company's jobs, then the usual ones (`nextStep.ts`).
+- **New Item From Photo:** the same photo with no marks on it, marked up again for another item.
+- **Part Done,** beside Complete: a title that names several things is split into them to check off; what is done becomes a complete item with the photos, and this one keeps what is left, with anything waiting on it.
+- **Priority by itself:** work that other work waits on is a priority until it is complete, on every list, the printed lists and the companies' pages, and Priority on the job lists them all. Holds Up now comes after the location.
+- **One name for one thing** (`names.ts`): a title that is another way of writing one already in use becomes that one, and says so, with Keep Mine. Spelling, plurals, word order and the usual other names for a thing are set aside; a different count or size never matches.
+- **Companies shown twice:** the company records are not doubled. Assigned To listed the recent companies at the top and again below. Each shows once.
+- **Give All to Someone Else,** in the menu of a company's list. Select and Assign already did it for a few.
+- **Request for Pricing,** in Make a List: each item with its photo and location, a blank for its price, and a total. It never says who has the work now, and leaves out the comments.
+- **The purchase or change order** is back on its own, on any item and never required. Type and To Be Quoted stay put away.
+- **The description** asks for anything the title does not say, not where. **The checklist** is put away (nobody had used one); one already on an item still shows.
+- **One photo, many items:** with no marks on a photo, Claude is asked for everything that clearly still needs doing, and each other thing becomes a draft to check, in the wording the company already uses. Off until the Claude key is set.
+
+**Waiting on Jake**
+
+- The Claude key: one photo into many items, reading the plans for locations and companies, and the closer duplicate check all wait on it.
+- A database change, not started: what an item's material is (on site with a photo, or its tracking number and expected day); the company's own days and time for its work, asked for on its page; damages with who is responsible and what the back charge comes to; and reasons on items to score companies by.
+- Waiting on a schedule item: the schedule is out of the app since 5 November, so for now it is typed as what the item waits on.
+- "Clear show the verified fields": which fields he means.
+
 ## Rounds 3 to 5 (rebuilt on 8 November 2026)
 
 The item by item list for Rounds 3 to 5 was lost when the build session ran long, so it was rebuilt from the round names, and Jake said go. Each round is built and checked the same way as Rounds 1 and 2, and any database or server change goes live only once Jake says to.

@@ -3,7 +3,8 @@
 // Change the Filters opens every filter (status, type, company, level, location, what it waits on,
 // who added it, who it is assigned to, photo or not). It groups by location, company or what it
 // waits on, shows the details picked on every line, and can add blank lines to write in anything
-// missing. The count updates as it changes.
+// missing. Request for Pricing turns the same list into a page to send out for prices, a blank for
+// one on each line. The count updates as it changes.
 
 import {
   filterChips,
@@ -179,6 +180,9 @@ export function ExportSheet({
               <Chip key={detail} label={label} on={d.design.details.includes(detail)} onPress={() => toggleDetail(detail)} testID={`export-detail-${detail}`} />
             ))}
           </Facet>
+          <ListSection footer={d.design.pricing ? 'Each line has a blank for its price, with a total at the end. The items, their photos and their locations are the scope of work. It never says who has the work now or shows comments.' : undefined}>
+            <ListSwitchRow title="Request for Pricing" value={!!d.design.pricing} onValueChange={(pricing) => design({ pricing })} testID="export-pricing" />
+          </ListSection>
           <Facet title="Add to the Page">
             <Chip
               label="Blank Lines"

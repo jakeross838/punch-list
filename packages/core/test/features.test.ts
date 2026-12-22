@@ -94,13 +94,13 @@ const crown = item({ id: 'crown', title: 'Install crown', locationId: 'a', hours
 const list = [scratch, shelf, niche, crown];
 
 describe('what goes out', () => {
-  it('has all four parts switched off', () => {
-    expect(SHIPPED).toEqual({ types: false, hours: false, visits: false, ownerPage: false });
-    expect(FEATURES.map((f) => featureOn(f))).toEqual([false, false, false, false]);
+  it('has every part switched off but the order an item belongs to', () => {
+    expect(SHIPPED).toEqual({ types: false, orders: true, checklist: false, hours: false, visits: false, ownerPage: false });
+    expect(FEATURES.filter((f) => featureOn(f))).toEqual(['orders']);
   });
 
   it('reads the parts a build names to switch on, and nothing else', () => {
-    expect(featuresFrom('all')).toEqual({ types: true, hours: true, visits: true, ownerPage: true });
+    expect(featuresFrom('all')).toEqual({ types: true, orders: true, checklist: true, hours: true, visits: true, ownerPage: true });
     expect(featuresFrom(' types, HOURS ,ownerpage')).toEqual({ types: true, hours: true, ownerPage: true });
     expect(featuresFrom('schedule, everything')).toEqual({});
     expect(featuresFrom(undefined)).toEqual({});
@@ -141,14 +141,16 @@ describe('with Type and Order switched off', () => {
     expect(startKind({ ...DEFAULT_FORM, startKind: 'added_scope' })).toBe('completion');
   });
 
-  it("puts extra work on a company's list with the rest, numbered, and prints no type, order or To Be Quoted", () => {
+  it("puts extra work on a company's list with the rest, numbered, prints its order in full, and no type or To Be Quoted", () => {
     const made = companyList('c-sms', list, lookups);
     expect(made.needsPrice).toEqual([]);
     expect(made.ready.map((l) => l.item.id).sort()).toEqual(['crown', 'niche', 'scratch', 'shelf']);
     expect(made.ready.every((l) => l.step !== null)).toBe(true);
     const page = companyPrintout(made, settings).body;
     expect(page).toContain('Add a shelf');
-    for (const word of ['To Be Quoted', 'to be quoted', 'Additional', 'Deficiency', 'Change Order', 'Purchase Order', 'PO-0006', 'CO 14']) expect(page).not.toContain(word);
+    for (const word of ['To Be Quoted', 'to be quoted', 'Additional', 'Deficiency', 'PO-0006', 'CO 14']) expect(page).not.toContain(word);
+    expect(page).toContain('Change Order 14');
+    expect(page).toContain('Purchase Order 0006');
   });
 
   it('leaves Type out of a list made to order, even one saved with it', () => {
@@ -218,12 +220,17 @@ const entry = (over: Partial<Activity> & Pick<Activity, 'kind'>): Activity => ({
 const change = (minutes: number, field: string, before: string | null, after: string | null): Activity => entry({ kind: 'item_changed', field, before, after, at: at(minutes) });
 
 describe('Activity, with the parts switched off', () => {
-  it('says nothing about a type, an order, a time or a visit being changed', () => {
+  it('says nothing about a type, a time or a visit being changed', () => {
     const quiet = activityLines(
-      [change(1, 'kind', 'completion', 'added_scope'), change(2, 'po_or_co', null, 'CO 14'), change(3, 'bought_out', 'false', 'true'), change(4, 'hours', null, '2'), change(5, 'visit_id', null, 'v1')],
+      [change(1, 'kind', 'completion', 'added_scope'), change(3, 'bought_out', 'false', 'true'), change(4, 'hours', null, '2'), change(5, 'visit_id', null, 'v1')],
       look,
     );
     expect(quiet).toEqual([]);
+  });
+
+  it('says an order was added to an item', () => {
+    const [line] = activityLines([change(1, 'po_or_co', null, 'CO 14')], look);
+    expect(`${line!.action} ${line!.detail ?? ''}`).toContain('Change Order 14');
   });
 
   it('still says the rest of a change made alongside one', () => {

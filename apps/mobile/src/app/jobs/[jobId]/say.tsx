@@ -541,7 +541,7 @@ function FixSheet({
       <SheetScroll contentContainerStyle={styles.fixContent}>
         <ListSection>
           <ListTextField placeholder="What needs doing" value={title} onChangeText={setTitle} autoCapitalize="sentences" maxLength={TITLE_MAX + 20} accessibilityLabel="Title" testID="say-fix-title" />
-          <ListTextField placeholder="Where exactly" value={description} onChangeText={setDescription} autoCapitalize="sentences" multiline minLines={2} accessibilityLabel="Where exactly" testID="say-fix-description" />
+          <ListTextField placeholder="Anything the title does not say" value={description} onChangeText={setDescription} autoCapitalize="sentences" multiline minLines={2} accessibilityLabel="Where exactly" testID="say-fix-description" />
         </ListSection>
         <ListSection>
           <ListRow

@@ -1,7 +1,7 @@
 // Made by tools/build-functions.mjs from packages/core. Change it there, then run that.
 // packages/core/src/features.ts
-var FEATURES = ["types", "hours", "visits", "ownerPage"];
-var SHIPPED = { types: false, hours: false, visits: false, ownerPage: false };
+var FEATURES = ["types", "orders", "checklist", "hours", "visits", "ownerPage"];
+var SHIPPED = { types: false, orders: true, checklist: false, hours: false, visits: false, ownerPage: false };
 var state = { ...SHIPPED };
 function featureOn(feature) {
   return state[feature];
@@ -14,7 +14,7 @@ function setFeatures(next) {
 }
 function featuresFrom(text) {
   const names = (text ?? "").split(",").map((n) => n.trim().toLowerCase()).filter(Boolean);
-  if (names.includes("all")) return { types: true, hours: true, visits: true, ownerPage: true };
+  if (names.includes("all")) return Object.fromEntries(FEATURES.map((f) => [f, true]));
   const out = {};
   for (const f of FEATURES) if (names.includes(f.toLowerCase())) out[f] = true;
   return out;

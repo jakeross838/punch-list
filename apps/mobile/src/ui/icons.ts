@@ -66,6 +66,10 @@ export const ICON_PATHS = {
   'arrow.up.right': 'm4.5 19.5 15-15m0 0H8.25m11.25 0v11.25',
   circle: CIRCLE,
   square: 'M4.5 4.5h15v15h-15V4.5Z',
+  rectangle: 'M3 6h18v12H3V6Z',
+  line: 'm4.5 19.5 15-15',
+  // A highlighter: its slanted tip over the band it leaves.
+  highlight: 'M9.75 14.25 6.75 17.25h4.5l1.5-1.5m-3-1.5 8.25-9 3 3-8.25 7.5m-3-1.5 3 1.5M3.75 21h16.5',
   ruler: 'M3.6 15.4 15.4 3.6l5 5L8.6 20.4l-5-5ZM7.2 11.8l1.8 1.8M9.7 9.3l1.8 1.8M12.2 6.8l1.8 1.8',
   crop: 'M6.75 3v14.25H21M3 6.75h14.25V21',
   'rotate.right': 'm15 15 6-6m0 0-6-6m6 6H9a6 6 0 0 0 0 12h3',

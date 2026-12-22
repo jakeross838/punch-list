@@ -85,6 +85,7 @@ export function croppedPoint(p: MarkPoint, width: number, height: number, crop: 
 const pointsOf = (m: Mark): MarkPoint[] => {
   switch (m.tool) {
     case 'pen':
+    case 'highlight':
       return m.points;
     case 'number':
       return [m.at];
@@ -115,6 +116,7 @@ export function croppedMarks(marks: Mark[], width: number, height: number, crop:
     const kept = moved.map(clampPoint);
     switch (m.tool) {
       case 'pen':
+      case 'highlight':
         out.push({ ...m, points: kept });
         break;
       case 'number':

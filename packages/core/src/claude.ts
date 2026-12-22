@@ -75,7 +75,7 @@ const line = (i: ItemBrief) => `#${i.n} ${i.title}${i.description ? `: ${i.descr
 
 // ---------- Fill In From Photo ----------
 
-const COLORS = ['red', 'yellow', 'white', 'black'] as const;
+const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'white', 'black'] as const;
 const unit = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null);
 function point(v: unknown): [number, number] | null {
   if (!Array.isArray(v) || v.length < 2) return null;
@@ -89,11 +89,13 @@ export function cleanMark(v: unknown): Mark | null {
   const m = record(v);
   const color = COLORS.find((c) => c === m.color) ?? 'red';
   switch (m.tool) {
-    case 'pen': {
+    case 'pen':
+    case 'highlight': {
       const points = listOf(m.points, 400, point);
-      return points.length > 0 ? { tool: 'pen', color, points } : null;
+      return points.length > 0 ? { tool: m.tool, color, points } : null;
     }
     case 'arrow':
+    case 'line':
     case 'circle':
     case 'box': {
       const from = point(m.from);
