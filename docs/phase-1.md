@@ -519,6 +519,8 @@ Jake: "Can we also make the markup feature not look like microsoft paint, little
 
 Jake: "And build in guardrails, this app will be sold and used by other companies ... a pic is taken and AI uses all context and looks at each picture to markup and pre-fill, less human intervention the better. But we will also need a backend to be able to manage this as any app would."
 
+Live on 22 December 2026 as build 22: the migration `20261222131216_ai_guardrails_console_billing`, the functions at commit `1555132` (`ai` v9, `read-plans` v5, `send-email` v5, `company-page` v8, `billing` v1), and the pages. Checked live, all undone after: 12 ways a customer could reach the console, the limits or another company were turned away; 150 questions against a 10 dollar limit at 10 cents each let exactly 100 through; and a burst on the pages and functions answered in about a second at most. Claude itself has not been asked anything yet: the key is not in.
+
 **Claude on every photo**
 
 - Each photo taken on a walk is looked at with nothing tapped. Claude draws the mark (a circle, a box or an arrow, asked for in the picture's own pixels, which it is most exact in, and drawn in the app's own look), and fills in the title, where exactly, the company and the trade. With no location picked it picks one when the photo plainly shows it. It knows what is open in the location already, the job's selections, the standard titles and the companies. Several things on one photo are several drafts, each with its own mark.
