@@ -14,12 +14,14 @@
 import { isLogo } from './company';
 import { featureOn } from './features';
 import { NOT_ASSIGNED } from './assignees';
-import { addDays, dayOfDate, daysBetween, holidayGroups, holidayOn, holidaysBetween, isDay, mondayOf, visitEnd } from './dates';
+import { addDays, companyDaysText, dayOfDate, daysBetween, holidayGroups, holidayOn, holidaysBetween, isDay, mondayOf, visitEnd } from './dates';
 import { holdText } from './holds';
 import { kindText, orderText } from './orders';
 import { holdsFor, type CompanyList, type ListLine, type ListLookups } from './lists';
 import { timelineRows, workingIndex, type Timeline, type TimelineBar } from './timeline';
 import { anyChange, changeText, movedText, type ScheduleChanges } from './tracking';
+import { backCharge, moneyText } from './damage';
+import { materialText } from './materials';
 import { hoursText } from './time';
 import { markShapes, type MarkShape } from './marks';
 import { isPriced } from './rules';
@@ -181,7 +183,9 @@ function workCell(line: ListLine, settings: PrintSettings): string {
     line.step !== null ? freesText(line.freed) || null : null,
     featureOn('orders') && !(featureOn('types') && item.kind === 'added_scope') ? orderText(item.poOrCo) || null : null,
     !item.ready && isDay(item.readyBy) ? `Ready by ${dayText(item.readyBy, settings.date, true)}` : null,
+    materialText(item.material, (d) => dayText(d, settings.date)) || null,
     featureOn('hours') && item.hours !== null && item.hours > 0 ? `About ${hoursText(item.hours)}` : null,
+    companyDaysText(item, (d) => dayText(d, settings.date)) || null,
   ].filter(Boolean);
   if (facts.length > 0) parts.push(`<div class="rb-note">${esc(facts.join(' · '))}</div>`);
   parts.push(commentsHtml(settings.comments?.(item.id), settings.date));
@@ -555,6 +559,70 @@ export const WHOLE_JOB_DESIGN: ListDesign = {
 export function jobPrintout(lines: ListLine[], settings: PrintSettings): Printout {
   const page = customPrintout(lines, WHOLE_JOB_DESIGN, settings);
   return { ...page, fileName: `${safeName(`${settings.job.name} Completion List, ${printDate(settings.date).replace(',', '')}`)}.pdf` };
+}
+
+// ---------- a back charge ----------
+
+export interface DamageLine {
+  item: Item;
+  room: string;
+  /** The day it was written down, and who did: the start of the paper trail. */
+  logged: { at: string; by: string };
+}
+
+/**
+ * What a company is charged back for damage it was responsible for: each one with its photo, what
+ * happened, when it was written down, and what the amount is made of, then the total and how
+ * supervision is figured.
+ */
+export function backChargePrintout(company: string, lines: DamageLine[], month: number | null, settings: PrintSettings): Printout {
+  const today = settings.date;
+  const line = (l: DamageLine): ListLine => ({ item: l.item }) as ListLine;
+  const by = new Map(lines.map((l) => [l.item.id, l]));
+  const amounts = (item: Item) => {
+    const c = backCharge(item.damage!, month);
+    const d = item.damage!;
+    const part = (label: string, v: number) => `<div class="rb-desc">${esc(label)}: ${esc(moneyText(v))}</div>`;
+    return [
+      c.cost > 0 ? part('Repair', c.cost) : '',
+      c.supervision > 0 ? part(`Supervision, ${plural(d.hours ?? 0, 'hour')}`, c.supervision) : '',
+      c.delay > 0 ? part(`Schedule, ${plural(d.days ?? 0, 'day')}`, c.delay) : '',
+      `<div class="rb-work">${esc(moneyText(c.total))}</div>`,
+    ].join('');
+  };
+  const columns: Column[] = [
+    { label: 'Item', width: '0.5in', cell: (l) => esc(itemNumberLabel(l.item)), className: 'rb-num' },
+    { label: 'Location', width: '1.15in', cell: (l) => esc(by.get(l.item.id)?.room ?? '') },
+    {
+      label: 'What Happened',
+      cell: (l) => {
+        const d = by.get(l.item.id)!;
+        return [
+          `<div class="rb-work">${esc(l.item.title)}</div>`,
+          l.item.damage?.note ? `<div class="rb-desc">${esc(l.item.damage.note)}</div>` : l.item.description ? `<div class="rb-desc">${esc(l.item.description)}</div>` : '',
+          `<div class="rb-note">${esc(`Written down ${dayText(dayOfDate(new Date(d.logged.at)), today)}${d.logged.by ? ` by ${d.logged.by}` : ''}`)}</div>`,
+        ].join('');
+      },
+    },
+    { label: 'Amount', width: '1.7in', cell: (l) => amounts(l.item) },
+    ...photoColumn(settings),
+  ];
+  const total = lines.reduce((n, l) => n + Math.round(backCharge(l.item.damage!, month).total * 100), 0) / 100;
+  const rated = !!month && month > 0 && lines.some((l) => (l.item.damage?.hours ?? 0) > 0 || (l.item.damage?.days ?? 0) > 0);
+  const parts = [
+    header(settings, 'Back Charge', company, `${plural(lines.length, 'item')} of damage, ${moneyText(total)} in all.`),
+    table(columns, rows(columns, lines.map(line))),
+    `<div class="rb-total"><b>Total</b> ${esc(moneyText(total))}</div>`,
+    rated
+      ? `<p class="rb-section-note">${esc(`Supervision on this job costs ${moneyText(month!)} a month. Hours of supervision are that over 173.33 working hours in a month, and days on the schedule are that over 21.67 working days in a month.`)}</p>`
+      : '',
+  ];
+  return {
+    title: `Back Charge, ${company}`,
+    kind: 'Back Charge',
+    fileName: `${safeName(`${settings.job.name} Back Charge for ${company}, ${printDate(today).replace(',', '')}`)}.pdf`,
+    body: parts.join(''),
+  };
 }
 
 // ---------- the three week look ahead ----------

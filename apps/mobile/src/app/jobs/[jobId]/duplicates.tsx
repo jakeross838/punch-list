@@ -2,9 +2,11 @@
 // thing are paired at once, with no signal; Claude then says which pairs really are the same work.
 // Merge keeps one (the one already on the lists, then the one assigned, then the older) and moves
 // the other's photos and comments onto it; the other is removed. Not the Same puts a pair away on
-// this phone, so it is not asked about again.
+// this phone, so it is not asked about again. Each pair says how sure it is: Certain (the same name,
+// location and company, and nothing written that tells them apart), Likely or Possible. Merge All
+// takes care of every certain pair with one tap, so a crowd walking a house at once leaves one list.
 
-import { assigneeName, closePairs, itemNumberLabel, keeperOf, pairKey, readDuplicates, type Item } from '@punch/core';
+import { assigneeName, certainPairs, closePairs, itemNumberLabel, keeperOf, mergeAllPlan, pairKey, readDuplicates, sureness, SURENESS_LABELS, type Item } from '@punch/core';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -74,8 +76,11 @@ export default function DuplicatesScreen() {
 
   const checking = ready && unknown.length > 0 && !failed;
   const asked = ready && !failed;
-  const sure = asked ? pairs.filter((p) => known[askedKey(p)] === true) : [];
-  const unsure = asked ? pairs.filter((p) => known[askedKey(p)] === false) : [];
+  // The same name, place and company is certain, whatever Claude makes of it.
+  const isCertain = (p: { a: Item; b: Item; score: number }) => sureness(p.a, p.b, p.score) === 'certain';
+  const sure = asked ? pairs.filter((p) => isCertain(p) || known[askedKey(p)] === true) : [];
+  const unsure = asked ? pairs.filter((p) => !isCertain(p) && known[askedKey(p)] === false) : [];
+  const plan = useMemo(() => mergeAllPlan(certainPairs(items, apart)), [items, apart]);
   // With no Claude to ask, every pair that looks alike is shown.
   const shown = asked ? sure : pairs;
 
@@ -118,11 +123,36 @@ export default function DuplicatesScreen() {
 
   const openItem = (i: Item) => router.push({ pathname: '/jobs/[jobId]/items/[itemId]', params: { jobId, itemId: i.id } });
 
-  const pairCard = (p: { a: Item; b: Item }, key: string) => {
+  /** Every certain pair at once: each goes onto the one kept, one after another. */
+  async function mergeAll() {
+    if (merging) return;
+    setMerging(true);
+    let done = 0;
+    try {
+      for (const { keep, gone } of plan) {
+        await data.mergeItems(keep.id, gone.id);
+        done += 1;
+      }
+      haptic.success();
+    } catch {
+      haptic.warning();
+    } finally {
+      setMerging(false);
+      feedback.toast({ message: done === plan.length ? `Merged ${done} ${done === 1 ? 'duplicate' : 'duplicates'}. Their photos and comments came along.` : `Merged ${done} of ${plan.length}. Check the signal and try again.` });
+    }
+  }
+  const askMergeAll = () =>
+    feedback.actionSheet({
+      title: plan.length === 1 ? 'Merge 1 Certain Duplicate' : `Merge ${plan.length} Certain Duplicates`,
+      message: 'One of each stays, with every photo and comment on it. The others come off the list.',
+      actions: [{ label: plan.length === 1 ? 'Merge It' : `Merge All ${plan.length}`, onPress: () => void mergeAll() }],
+    });
+
+  const pairCard = (p: { a: Item; b: Item; score: number }, key: string) => {
     // By the items' numbers, smaller first, for finding a pair.
     const tag = [p.a, p.b].map((i) => i.number ?? 0).sort((x, y) => x - y).join('-');
     return (
-      <ListSection key={key} variant="plain" header={label(p.a.locationId) || 'No Location'}>
+      <ListSection key={key} variant="plain" header={label(p.a.locationId) || 'No Location'} headerRight={<Text variant="label" color={colors.secondary} testID={`dup-sure-${tag}`}>{SURENESS_LABELS[sureness(p.a, p.b, p.score)]}</Text>}>
         {[p.a, p.b].map((i) => (
           <ListRow key={i.id} title={`${itemNumberLabel(i)}  ${i.title}`} subtitle={detailOf(i)} accessory="chevron" onPress={() => openItem(i)} testID={`dup-item-${i.number ?? i.id}`} />
         ))}
@@ -150,6 +180,11 @@ export default function DuplicatesScreen() {
         </Text>
         {failed ? <Banner icon="info.circle">Claude could not check them, so every pair that looks alike is shown.</Banner> : null}
       </View>
+      {plan.length > 0 ? (
+        <View style={styles.all}>
+          <Button label={merging ? 'Merging' : plan.length === 1 ? 'Merge 1 Certain Duplicate' : `Merge ${plan.length} Certain Duplicates`} icon="move" onPress={askMergeAll} disabled={merging} testID="dup-merge-all" />
+        </View>
+      ) : null}
       {checking ? (
         <View style={styles.checking}>
           <ActivityIndicator color={colors.secondary} />
@@ -184,6 +219,7 @@ export default function DuplicatesScreen() {
 
 const styles = StyleSheet.create({
   intro: { marginHorizontal: layout.inset, marginTop: 4, marginBottom: 14, gap: 12 },
+  all: { marginHorizontal: layout.margin, marginBottom: 18 },
   checking: { paddingVertical: 32, alignItems: 'center' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: colors.cell },
 });

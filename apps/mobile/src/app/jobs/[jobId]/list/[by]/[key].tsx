@@ -56,6 +56,7 @@ import { capture } from "@/data/capture";
 import { clipboard, itemsTitle, itemsWord, useClipboard } from "@/data/clipboard";
 import { useFilterContext, useHolds, useJobView } from "@/data/view";
 import {
+  DateField,
   EmptyState,
   haptic,
   Icon,
@@ -67,6 +68,7 @@ import {
   Panel,
   SectionLabel,
   Segmented,
+  shortDate,
   Text,
   Touchable,
   useFeedback,
@@ -273,6 +275,17 @@ export default function GroupScreen() {
   const heldUp = holdup
     ? open.filter((i) => i.status === "open" && !i.ready)
     : [];
+  // The one day they all expect it by, and a new one for all of them at once.
+  const days = [...new Set(heldUp.map((i) => i.readyBy))];
+  const expected = days.length === 1 ? (days[0] ?? null) : null;
+  function expectAll(day: string | null) {
+    const before = heldUp.map((i) => ({ id: i.id, patch: { readyBy: i.readyBy } }));
+    void data.updateItems(heldUp.map((i) => ({ id: i.id, patch: { readyBy: day } })));
+    feedback.toast({
+      message: day ? `${itemsWord(heldUp.length)} expected by ${shortDate(day)}` : "No day expected",
+      action: { label: "Undo", onPress: () => void data.updateItems(before) },
+    });
+  }
   function clearAll() {
     if (!holdup || heldUp.length === 0) return;
     const count = heldUp.length === 1 ? "1 item" : `${heldUp.length} items`;
@@ -673,8 +686,15 @@ export default function GroupScreen() {
                 )}
                 {holdup && heldUp.length > 0 && !looks ? (
                   <Panel style={styles.card}>
-                    <LedgerRow last onPress={clearAll} chevron={false} lead={<IconTile name="checkmark.circle.fill" />} testID="holdup-clear">
+                    <LedgerRow onPress={clearAll} chevron={false} lead={<IconTile name="checkmark.circle.fill" />} testID="holdup-clear">
                       <Text color={colors.tint}>Stop Waiting on {holdup}</Text>
+                    </LedgerRow>
+                    <LedgerRow
+                      last
+                      lead={<IconTile name="calendar" />}
+                      trail={<DateField value={expected} onChange={expectAll} label="Expected By" testID="holdup-expected" />}
+                    >
+                      <Text>Expected By</Text>
                     </LedgerRow>
                   </Panel>
                 ) : null}

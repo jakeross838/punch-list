@@ -11,6 +11,7 @@
 import {
   assigneeKey,
   byFloor,
+  certainPairs,
   commentCounts,
   featureOn,
   freedWork,
@@ -35,6 +36,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, SectionList, StyleSheet, View } from 'react-native';
 import { useCanReadPlans } from '@/ai/readPlans';
 import { useClaudeReady } from '@/ai/claude';
+import { readApart } from '@/data/apart';
 import { draftFill } from '@/components/draftFill';
 import { FilterBar } from '@/components/FilterBar';
 import { ItemRow } from '@/components/ItemRow';
@@ -237,6 +239,7 @@ export default function JobScreen() {
         jobCompanies,
         locations,
         known: knownTitles(titles, allItems, () => null),
+        specs: job?.specs,
         openIn: (at) => items.filter((i) => i.locationId === at && i.status === 'open').map((i) => i.title),
       });
     }
@@ -248,6 +251,8 @@ export default function JobScreen() {
   const freed = useMemo(() => freedWork(items), [items]);
   const wanted = items.filter((i) => i.status === 'open' && !i.unfinished && isPriority(i, freed.get(i.id))).length;
   const openCheck = () => router.push({ pathname: '/jobs/[jobId]/list/[by]/[key]', params: { jobId, by: 'state', key: 'check' } });
+  // The same work on the list twice, for certain: what several people walking at once leaves behind.
+  const twice = useMemo(() => (looks ? 0 : certainPairs(items, readApart(jobId)).length), [items, jobId, looks]);
   // Priority, To Check and Drafts, as Mail lists its mailboxes: a name, a count and a chevron.
   const inbox = [
     wanted > 0
@@ -262,6 +267,17 @@ export default function JobScreen() {
         }
       : null,
     toCheck > 0 ? { key: 'check', icon: 'checkmark.circle.fill' as IconName, label: 'To Check', count: toCheck, onPress: openCheck, said: `To Check, ${toCheck} marked done by the companies`, testID: 'open-to-check' } : null,
+    twice > 0
+      ? {
+          key: 'duplicates',
+          icon: 'copy' as IconName,
+          label: 'Duplicates',
+          count: twice,
+          onPress: () => router.push({ pathname: '/jobs/[jobId]/duplicates', params: { jobId } }),
+          said: `Duplicates, ${twice} on the list twice`,
+          testID: 'open-duplicates',
+        }
+      : null,
     drafts > 0 ? { key: 'drafts', icon: 'doc' as IconName, label: 'Drafts', count: drafts, onPress: openDrafts, said: `Drafts, ${drafts} to finish`, testID: 'open-unfinished' } : null,
   ].filter((r) => r !== null);
   const inboxCard =
@@ -326,6 +342,8 @@ export default function JobScreen() {
             { label: 'Plans', icon: 'map', onPress: () => router.push({ pathname: '/jobs/[jobId]/plans', params: { jobId } }), testID: 'plans' },
             { label: 'Activity', icon: 'clock', onPress: openActivity, testID: 'activity' },
             { label: 'Find Duplicates', icon: 'copy', onPress: () => router.push({ pathname: '/jobs/[jobId]/duplicates', params: { jobId } }), testID: 'find-duplicates' },
+            { label: 'Our Checks', icon: 'checklist', onPress: () => router.push({ pathname: '/jobs/[jobId]/checks', params: { jobId } }), testID: 'our-checks' },
+            { label: 'Damages', icon: 'exclamationmark.circle.fill', onPress: () => router.push({ pathname: '/jobs/[jobId]/damages', params: { jobId } }), testID: 'damages' },
             { label: 'Make a List', icon: 'doc', onPress: () => router.push({ pathname: '/jobs/[jobId]/send', params: { jobId, start: 'list' } }), testID: 'make-list' },
             { label: 'Job Station', icon: 'tv', onPress: () => setStation(true), testID: 'job-station' },
             ...(featureOn('ownerPage') ? [{ label: "Owner's Page", icon: 'house.fill' as IconName, onPress: () => setOwnerPage(true), testID: 'owner-page' }] : []),

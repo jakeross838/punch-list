@@ -43,6 +43,12 @@ import {
   usedName,
   vagueTitle,
   writeOrder,
+  materialText,
+  REASON_LABELS,
+  REASONS,
+  backCharge,
+  moneyText,
+  withMaterial,
   type FormField,
   type Item,
   type ItemKind,
@@ -54,7 +60,9 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, StyleSheet, TextInput, View } from 'react-native';
 import { colors, fieldFont, layout, type as typeScale } from '@/constants/theme';
 import { useData } from '@/data/api';
-import { afterSheets, haptic, Icon, ListLabeledField, ListRow, ListSection, ListSwitchRow, OptionPicker, PhotoView, Segmented, Text, Touchable, useFeedback } from '@/ui';
+import { afterSheets, Chip, haptic, Icon, ListLabeledField, ListRow, ListSection, ListSwitchRow, OptionPicker, PhotoView, Segmented, Text, Touchable, shortDate, useFeedback } from '@/ui';
+import { DamageSheet } from './DamageSheet';
+import { MaterialSheet } from './MaterialSheet';
 import { HoursField } from './HoursField';
 import { ExtraFields, useFormOptions, type ItemDraft } from './ItemForm';
 import { ReadyRow } from './ReadyRow';
@@ -93,6 +101,7 @@ export function ItemEditor({
   photoUri,
   hoursNote,
   holdsUp,
+  onMaterialPhoto,
   locked = false,
   children,
 }: {
@@ -121,6 +130,8 @@ export function ItemEditor({
   hoursNote?: string;
   /** Why it is a priority by itself, when other work waits on it: "Holds up 2 items". */
   holdsUp?: string;
+  /** Takes a photo of the material on site: only for an item that exists. */
+  onMaterialPhoto?: () => void;
   /** Shown as it is, nothing in it changes: View Only. What goes under it (comments) still works. */
   locked?: boolean;
   children?: ReactNode;
@@ -151,6 +162,8 @@ export function ItemEditor({
   const keepMine = useRef(new Set<string>());
   const before = useRef(tidyTitle(value.title));
   const [open, setOpen] = useState(false);
+  const [about, setAbout] = useState<'material' | 'damage' | null>(null);
+  const job = data.useJobs().find((j) => j.id === jobId);
 
   const shows = (field: FormField) => formShows(settings, field);
   const roomLabel = options.roomLabel(value.locationId);
@@ -267,12 +280,21 @@ export function ItemEditor({
 
   // Details: what is in it, in a line, and open on its own when something in it needs fixing.
   const detailProblem = problem('poOrCo');
-  // Details holds the type, the order, how long it takes and the company's own fields. With none of
-  // those to show, Priority stands on the form itself and there is nothing to open.
-  const hasDetails = showKind || showPo || hoursOn || customFields.length > 0;
+  // Details holds everything an item can do without: the order, Priority, how long it takes, its
+  // material, damage, why it is on the list and the company's own fields.
+  const material = materialText(value.material, shortDate);
+  const charge = value.damage ? backCharge(value.damage, job?.supervisionMonth) : null;
+  const toggleReason = (r: (typeof REASONS)[number]) => {
+    haptic.selection();
+    const now = value.reasons ?? [];
+    set({ reasons: REASONS.filter((x) => (x === r ? !now.includes(x) : now.includes(x))) });
+  };
   const summary = [
     value.priority ? 'Priority' : null,
     hoursOn && value.hours !== null ? hoursText(value.hours) : null,
+    material || null,
+    value.damage ? 'Damage' : null,
+    ...(value.reasons ?? []).map((r) => REASON_LABELS[r]),
     showKind || showPo ? kindText(value) || orderText(value.poOrCo) : null,
   ]
     .filter(Boolean)
@@ -489,23 +511,21 @@ export function ItemEditor({
           </ListSection>
         ) : null}
 
-        {hasDetails ? (
-          <ListSection footer={sentence(detailProblem)} footerTone="danger">
-            <ListRow
-              title="Details"
-              field
-              subtitle={summary || undefined}
-              onPress={() => {
-                haptic.selection();
-                setOpen((o) => !o);
-              }}
-              right={<Icon name={detailsOpen ? 'chevron.down' : 'chevron.right'} size={14} color={colors.quiet} weight="medium" />}
-              accessibilityLabel={`Details${summary ? `, ${summary}` : ''}`}
-              testID="item-details"
-            />
-          </ListSection>
-        ) : null}
-        {hasDetails && detailsOpen ? (
+        <ListSection footer={sentence(detailProblem)} footerTone="danger">
+          <ListRow
+            title="Details"
+            field
+            subtitle={summary || undefined}
+            onPress={() => {
+              haptic.selection();
+              setOpen((o) => !o);
+            }}
+            right={<Icon name={detailsOpen ? 'chevron.down' : 'chevron.right'} size={14} color={colors.quiet} weight="medium" />}
+            accessibilityLabel={`Details${summary ? `, ${summary}` : ''}`}
+            testID="item-details"
+          />
+        </ListSection>
+        {detailsOpen ? (
           <View testID="item-details-open">
             {showKind ? (
               <ListSection header="Type" footer={KIND_HINTS[value.kind]}>
@@ -548,6 +568,20 @@ export function ItemEditor({
               </Text>
             ) : null}
 
+            <ListSection footer="Ordered makes it wait on the delivery. On site makes it ready again.">
+              <ListRow title="Material" field value={material ? material.replace(/^Material /, '').replace(/^./, (x) => x.toUpperCase()) : 'Not Set'} accessory="chevron" onPress={() => setAbout('material')} testID="field-material" />
+            </ListSection>
+            <ListSection footer="Who is responsible and what it costs, for the back charge. Companies never see this.">
+              <ListRow title="Damage" field value={charge ? (charge.total > 0 ? moneyText(charge.total) : 'Yes') : 'No'} accessory="chevron" onPress={() => setAbout('damage')} testID="field-damage" />
+            </ListSection>
+            <ListSection header="Why It Is on the List" footer="It counts on the company's record. Companies never see this.">
+              <View style={styles.reasons}>
+                {REASONS.map((r) => (
+                  <Chip key={r} label={REASON_LABELS[r]} on={(value.reasons ?? []).includes(r)} onPress={() => toggleReason(r)} testID={`reason-${r}`} />
+                ))}
+              </View>
+            </ListSection>
+
             {customFields.length > 0 ? (
               <ListSection header="More">
                 <ExtraFields fields={customFields} value={value.extra} onChange={(extra, typing) => set({ extra }, typing)} />
@@ -556,11 +590,17 @@ export function ItemEditor({
 
           </View>
         ) : null}
-        {hasDetails ? null : priorityRow}
-
       </View>
       {children}
 
+      <MaterialSheet
+        value={value.material ?? null}
+        visible={about === 'material'}
+        onClose={() => setAbout(null)}
+        onSave={(next) => set(withMaterial(value, next))}
+        onPhoto={onMaterialPhoto}
+      />
+      <DamageSheet jobId={jobId} value={value.damage ?? null} month={job?.supervisionMonth ?? null} visible={about === 'damage'} onClose={() => setAbout(null)} onSave={(damage) => set({ damage })} />
       <OptionPicker
         visible={picker === 'room'}
         title="Location"
@@ -637,6 +677,7 @@ const styles = StyleSheet.create({
   addPhoto: { height: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   textColumn: { flex: 1, minWidth: 0, gap: 0, paddingTop: 2 },
   fieldName: { marginBottom: 6 },
+  reasons: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: 10, backgroundColor: colors.cell },
   suggestionsHeading: { marginHorizontal: layout.margin + 4, marginTop: 14, marginBottom: -2 },
   title: { ...fieldFont('title2'), minHeight: 28, padding: 0, color: colors.label, outlineWidth: 0 },
   titleProblem: { color: colors.destructive },

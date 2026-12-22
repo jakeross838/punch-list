@@ -34,7 +34,7 @@ import { askClaude, useClaudeReady } from '@/ai/claude';
 import { troubleMessage } from '@/ai/claudeErrors';
 import { useCanReadPlans } from '@/ai/readPlans';
 import { DragList } from '@/components/DragList';
-import { CompanySheet, JobFields, LevelSheet, levelKey, LocationSheet, type LevelChoice, type Pairing } from '@/components/SetupSheets';
+import { CompanySheet, JobExtras, JobFields, LevelSheet, levelKey, LocationSheet, type LevelChoice, type Pairing } from '@/components/SetupSheets';
 import { useAddTrade } from '@/components/useAddTrade';
 import { useData } from '@/data/api';
 import {
@@ -119,6 +119,7 @@ export default function SetupScreen() {
       ) : null}
       {tab === 'team' ? <TeamTab jobId={jobId} admin={admin} /> : null}
       {tab === 'waiting' ? <WaitingTab jobId={jobId} /> : null}
+      {admin && job ? <JobExtras key={`extras-${job.id}`} job={job} /> : null}
       {admin && job ? (
         <View style={styles.closeJob}>
           <ListSection

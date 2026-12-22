@@ -60,6 +60,11 @@ export function fieldsOf(item: Item): ItemFields {
     priority: item.priority ?? false,
     // Not edited on the form: carried so Complete can answer it and Undo can put it back.
     markedDoneAt: item.markedDoneAt ?? null,
+    companyStart: item.companyStart ?? null,
+    companyEnd: item.companyEnd ?? null,
+    material: item.material ?? null,
+    damage: item.damage ?? null,
+    reasons: item.reasons ?? [],
   };
 }
 
@@ -128,6 +133,9 @@ export const EDITABLE: (keyof ItemDraft)[] = [
   'visitId',
   'hours',
   'priority',
+  'material',
+  'damage',
+  'reasons',
 ];
 
 /** One field's value against another's: lists and added fields by what they hold. */

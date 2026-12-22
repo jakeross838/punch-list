@@ -316,6 +316,11 @@ const liveApi: DataApi = makeApi(keeper, {
       [history, logged],
     );
   },
+  useRecordHistory() {
+    const { data: history } = useQuery<Row>("SELECT * FROM item_history WHERE field IN ('status', 'marked_done_at')");
+    const { data: logged } = useQuery<Row>("SELECT * FROM job_activity WHERE kind IN ('item_confirmed', 'item_marked_done')");
+    return useMemo((): Activity[] => [...history.map(rowToItemHistory), ...logged.map(rowToJobActivity)], [history, logged]);
+  },
   useSync() {
     const status = useStatus();
     const s = useSyncExternalStore(store.subscribe, store.get, store.get);

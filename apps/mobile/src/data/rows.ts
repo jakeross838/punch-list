@@ -2,6 +2,9 @@
 
 import {
   isTemplatePlace,
+  readDamage,
+  readMaterial,
+  readReasons,
   tidyHours,
   tidyRooms,
   type Activity,
@@ -70,7 +73,7 @@ export const rowToPerson = (r: Row): Person => ({
 });
 
 /** A job put away is archived in the database and closed in the app. */
-export const rowToJob = (r: Row): Job => ({ id: text(r.id), name: text(r.name), address: text(r.address), closed: bool(r.archived) });
+export const rowToJob = (r: Row): Job => ({ id: text(r.id), name: text(r.name), address: text(r.address), closed: bool(r.archived), supervisionMonth: numOrNull(r.supervision_month), specs: text(r.specs) });
 
 const PARTS: TeamPart[] = ['project_manager', 'superintendent', 'field'];
 
@@ -181,6 +184,11 @@ export const rowToItem = (r: Row): Item => ({
   planId: textOrNull(r.plan_id),
   pinX: numOrNull(r.pin_x),
   pinY: numOrNull(r.pin_y),
+  companyStart: textOrNull(r.company_start)?.slice(0, 10) ?? null,
+  companyEnd: textOrNull(r.company_end)?.slice(0, 10) ?? null,
+  material: readMaterial(json<unknown>(r.material, null)),
+  damage: readDamage(json<unknown>(r.damage, null)),
+  reasons: readReasons(json<unknown>(r.reasons, [])),
   createdBy: text(r.created_by),
   createdAt: text(r.created_at),
   updatedAt: text(r.updated_at),
@@ -226,6 +234,11 @@ const ITEM_COLUMNS: Record<keyof ItemPatch, string> = {
   planId: 'plan_id',
   pinX: 'pin_x',
   pinY: 'pin_y',
+  companyStart: 'company_start',
+  companyEnd: 'company_end',
+  material: 'material',
+  damage: 'damage',
+  reasons: 'reasons',
 };
 
 /** An item patch as column and value pairs for the phone database (booleans as 0 or 1). */
@@ -264,6 +277,7 @@ export const rowToPhoto = (r: Row, uri: string): Photo => ({
   sortOrder: num(r.sort_order),
   removed: bool(r.removed),
   done: bool(r.done),
+  material: bool(r.material),
   description: textOrNull(r.description),
   createdBy: text(r.created_by),
   createdAt: text(r.created_at),
@@ -384,7 +398,7 @@ export const BOOLEAN_COLUMNS: Record<string, string[]> = {
   items: ['ready', 'bought_out', 'unfinished', 'priority'],
   title_library: ['approved'],
   custom_fields: ['active'],
-  photos: ['removed'],
+  photos: ['removed', 'done', 'material'],
   plan_sheets: ['removed'],
   visits: ['confirmed', 'removed'],
   list_sends: ['removed'],
@@ -396,7 +410,7 @@ export const BOOLEAN_COLUMNS: Record<string, string[]> = {
 
 /** Columns the server keeps as JSON; the phone stores them as text. */
 export const JSON_COLUMNS: Record<string, string[]> = {
-  items: ['extra', 'waiting_on', 'waiting_on_items', 'checklist'],
+  items: ['extra', 'waiting_on', 'waiting_on_items', 'checklist', 'material', 'damage', 'reasons'],
   list_sends: ['item_ids', 'snapshot'],
   custom_fields: ['options'],
   title_library: ['rooms'],

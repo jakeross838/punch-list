@@ -713,6 +713,62 @@ begin
     end if;
   end;
   -- Confirming an item: it is theirs and right as it is. Saying it twice changes nothing.
+  -- A yes comes with the days and the time.
+  begin
+    perform public.trade_confirm(link, current_setting('test.item')::uuid, true, 'Mike');
+    raise exception 'FAIL: a company confirmed an item with no days';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.trade_set_dates(link, array[current_setting('test.item')::uuid], current_date + 5, current_date + 3, 'Mike');
+    raise exception 'FAIL: a last day before the first was taken';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.trade_set_dates(link, array[current_setting('test.item')::uuid], current_date + 5, null, 'Mike');
+    raise exception 'FAIL: a first day with no last day was taken';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.trade_set_dates(link, array[current_setting('test.item')::uuid], current_date - 30, current_date, 'Mike');
+    raise exception 'FAIL: days long gone were taken';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    -- One of someone else's among its own: none of them change.
+    perform public.trade_set_dates(link, array[current_setting('test.item')::uuid, current_setting('test.other_item')::uuid], current_date + 3, current_date + 5, 'Mike');
+    raise exception 'FAIL: a company gave days on another company''s item';
+  exception when insufficient_privilege then null;
+  end;
+  if (select company_start from public.items where id = current_setting('test.item')::uuid) is not null then raise exception 'FAIL: days stayed after the answer was turned down'; end if;
+  perform public.trade_set_dates(link, array[current_setting('test.item')::uuid, current_setting('test.item')::uuid], current_date + 3, current_date + 5, 'Mike');
+  if (select company_end from public.items where id = current_setting('test.item')::uuid) is distinct from current_date + 5 then raise exception 'FAIL: the company''s days were not kept'; end if;
+  if (select count(*) from public.job_activity where kind = 'item_dates_given' and item_id = current_setting('test.item')::uuid) <> 1 then raise exception 'FAIL: Activity does not say once that the company gave its days'; end if;
+  update public.items set hours = null where id = current_setting('test.item')::uuid;
+  begin
+    perform public.trade_confirm(link, current_setting('test.item')::uuid, true, 'Mike');
+    raise exception 'FAIL: a company confirmed an item with no time';
+  exception when insufficient_privilege then null;
+  end;
+  perform public.trade_set_hours(link, current_setting('test.item')::uuid, 2, 'Mike');
+  -- Damage and what it costs never reach a company's page; where the material is does, without its tracking number.
+  update public.items set damage = '{"companyId":null,"cost":987654,"note":"secret note"}'::jsonb, reasons = array['missed'],
+    material = '{"state":"ordered","what":"Trim faucet","tracking":"1Zsecret","expected":"2027-01-04"}'::jsonb where id = current_setting('test.item')::uuid;
+  page := public.trade_page(link);
+  if page::text ~ '987654|secret|missed' then raise exception 'FAIL: a company''s page shows damage, a reason or a tracking number'; end if;
+  if not exists (select 1 from jsonb_array_elements(page -> 'items') x where x ->> 'id' = current_setting('test.item') and x -> 'material' ->> 'state' = 'ordered' and x ->> 'company_start' is not null) then
+    raise exception 'FAIL: the page does not show the material and the days';
+  end if;
+  begin
+    update public.items set reasons = array['because'] where id = current_setting('test.item')::uuid;
+    raise exception 'FAIL: a reason nobody knows was taken';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.items set material = '{"state":"lost"}'::jsonb where id = current_setting('test.item')::uuid;
+    raise exception 'FAIL: a material state nobody knows was taken';
+  exception when check_violation then null;
+  end;
   perform public.trade_confirm(link, current_setting('test.item')::uuid, true, ' Mike ');
   perform public.trade_confirm(link, current_setting('test.item')::uuid, true, 'Mike');
   page := public.trade_page(link);

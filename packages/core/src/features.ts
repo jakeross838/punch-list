@@ -22,8 +22,8 @@ export type Feature = 'types' | 'orders' | 'checklist' | 'hours' | 'visits' | 'o
 
 export const FEATURES: Feature[] = ['types', 'orders', 'checklist', 'hours', 'visits', 'ownerPage'];
 
-/** What goes out to people: only the order's number is back (Jake, 21 December 2026). */
-export const SHIPPED: Readonly<Record<Feature, boolean>> = { types: false, orders: true, checklist: false, hours: false, visits: false, ownerPage: false };
+/** What goes out to people: the order's number and the time an item takes are back (Jake, 21 December 2026). */
+export const SHIPPED: Readonly<Record<Feature, boolean>> = { types: false, orders: true, checklist: false, hours: true, visits: false, ownerPage: false };
 
 const state: Record<Feature, boolean> = { ...SHIPPED };
 

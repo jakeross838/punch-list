@@ -28,6 +28,8 @@ export interface CaptureState {
   itemId: string | null;
   /** The photo for the item is a done photo: the finished work. */
   done: boolean;
+  /** The photo is of the item's material, on site. */
+  material: boolean;
   /** The photos taken for the item being made in the New Item form. */
   shots: Shot[];
   /** The New Item form, kept while the camera takes a photo for it. */
@@ -51,6 +53,7 @@ const EMPTY: CaptureState = {
   roomId: null,
   itemId: null,
   done: false,
+  material: false,
   shots: [],
   draft: null,
   editing: null,
@@ -92,11 +95,11 @@ export const capture = {
    * Starts a walk, or carries on the one open on this job. With an item, the photo goes on that
    * item; done: it is a photo of the finished work.
    */
-  start(input: { jobId: string; roomId: string | null; itemId?: string | null; done?: boolean }): void {
+  start(input: { jobId: string; roomId: string | null; itemId?: string | null; done?: boolean; material?: boolean }): void {
     const roomId = input.roomId ?? lastRooms.get(input.jobId) ?? null;
     const walking = state.jobId === input.jobId && !state.itemId;
     if (input.itemId) {
-      set({ ...EMPTY, jobId: input.jobId, roomId, itemId: input.itemId, done: input.done === true, resume: walking ? state : null });
+      set({ ...EMPTY, jobId: input.jobId, roomId, itemId: input.itemId, done: input.done === true, material: input.material === true, resume: walking ? state : null });
       return;
     }
     if (input.roomId) lastRooms.set(input.jobId, input.roomId);

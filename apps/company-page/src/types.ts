@@ -9,6 +9,8 @@ export interface PagePhoto {
   marks: Mark[];
   /** A photo of the finished work. An older answer leaves it out. */
   done?: boolean;
+  /** A photo of the material on site. */
+  material?: boolean;
 }
 export interface PageItem {
   id: string;
@@ -26,6 +28,11 @@ export interface PageItem {
   priority: boolean;
   po_or_co: string | null;
   checklist: ChecklistEntry[] | null;
+  /** The days the company said it will do the work. An older answer leaves them out. */
+  company_start?: string | null;
+  company_end?: string | null;
+  /** Where its material is, when the builder says. */
+  material?: { state: 'ordered' | 'on_site'; what: string | null; expected: string | null } | null;
   confirmed_at: string | null;
   marked_done_at: string | null;
   photos: PagePhoto[];

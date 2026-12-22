@@ -4,6 +4,8 @@
 // Several changes one person makes to one item within a few minutes read as one line, so saving
 // field by field does not flood the log.
 
+import { readReasons, REASON_LABELS } from './companyRecord';
+import { moneyText } from './damage';
 import { featureOn } from './features';
 import { KIND_LABELS } from './forms';
 import { orderText } from './orders';
@@ -46,6 +48,7 @@ export type ActivityKind =
   | 'plan_removed'
   | 'item_confirmed'
   | 'item_hours_given'
+  | 'item_dates_given'
   | 'items_merged'
   | 'owner_item_added'
   | 'owner_signed_off';
@@ -293,6 +296,28 @@ function fieldWords(field: string, before: string | null, after: string | null, 
       if (unticked.length > 0) out.push(`Unchecked ${listWords(unticked.map((e) => e.text.trim()).filter(Boolean)) || 'a step'}`);
       if (out.length === 0 && now.length < was.length) out.push('A step taken off the checklist');
       return out;
+    }
+    case 'company_start':
+      return after ? [] : ["The company's days came off"];
+    case 'company_end':
+      return [];
+    case 'material': {
+      const m = parseObject(after);
+      if (!m.state) return ['Nothing said about its material'];
+      if (m.state === 'on_site') return ['Material on site'];
+      return [`Material ordered${typeof m.expected === 'string' && m.expected ? `, expected ${dayWords(m.expected, look.today)}` : ''}`];
+    }
+    case 'damage': {
+      const d = parseObject(after);
+      if (!after || after === 'null') return ['No longer marked as damage'];
+      const who = typeof d.companyId === 'string' ? look.companies.get(d.companyId) : null;
+      const amount = (v: unknown) => (typeof v === 'number' && v > 0 ? v : 0);
+      const parts = [amount(d.cost) ? `repair ${moneyText(amount(d.cost))}` : '', amount(d.hours) ? `${plural(amount(d.hours), 'hour')} of supervision` : '', amount(d.days) ? `${plural(amount(d.days), 'day')} on the schedule` : ''].filter(Boolean);
+      return [`Damage${who ? ` by ${who}` : ''}${parts.length > 0 ? `: ${listWords(parts)}` : ''}`];
+    }
+    case 'reasons': {
+      const list = readReasons(parseList(after));
+      return [list.length > 0 ? `Why: ${listWords(list.map((r) => REASON_LABELS[r]))}` : 'No reason given'];
     }
     case 'plan_id':
       return [after ? 'Pinned on the plan' : 'Taken off the plan'];
@@ -556,16 +581,23 @@ function lineFor(g: Group, look: ActivityLookups, forItem: boolean, onVisit: Map
 
   // A company's time for an item says nothing while times are switched off.
   if (first.kind === 'item_hours_given' && !featureOn('hours')) return null;
-  if (first.kind === 'item_confirmed' || first.kind === 'item_hours_given') {
+  if (first.kind === 'item_confirmed' || first.kind === 'item_hours_given' || first.kind === 'item_dates_given') {
     const d = first.detail ?? {};
     const companyName = look.companies.get(String(d.company_id ?? '')) ?? 'The company';
     const named = typeof d.author_name === 'string' && d.author_name.trim() !== '' ? d.author_name.trim() : '';
     const item = g.itemId ? look.items.get(g.itemId) : undefined;
-    const title = forItem ? 'it' : item?.title.trim() || 'an item';
+    const many = typeof d.items === 'number' ? d.items : 1;
+    const title = many > 1 ? `${many} items` : forItem ? 'it' : item?.title.trim() || 'an item';
+    const day = (v: unknown) => (typeof v === 'string' && v ? dayWords(v, look.today) : '');
+    const days = day(d.start) === day(d.end) ? day(d.start) : `${day(d.start)} to ${day(d.end)}`;
     const hours = typeof d.hours === 'number' ? d.hours : typeof d.hours === 'string' && d.hours.trim() !== '' ? Number(d.hours) : null;
     const action =
       first.kind === 'item_confirmed'
         ? `confirmed ${title}`
+        : first.kind === 'item_dates_given'
+          ? days
+            ? `will do ${title} ${days}`
+            : `took its days off ${title}`
         : hours !== null && Number.isFinite(hours) && hours > 0
           ? `said ${title} takes about ${hoursText(hours)}`
           : `took the time off ${title}`;

@@ -11,7 +11,7 @@
 // Opened for one item (Add Photo on an item), the photo is marked up and goes on that item. Opened
 // from the New Item form for its photo, the photo is marked up and goes back to the form.
 
-import { floorOf, inWalkOrder, knownTitles } from "@punch/core";
+import { floorOf, inWalkOrder, knownTitles, withMaterial } from "@punch/core";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -54,6 +54,7 @@ export default function CaptureScreen() {
   const items = data.useItems(jobId);
   const photos = data.usePhotos(jobId);
   const formSettings = data.useFormSettings();
+  const job = data.useJobs().find((j) => j.id === jobId);
   const canFill = useClaudeReady(true);
   const canSay = useClaudeReady();
   const titles = data.useTitles();
@@ -193,6 +194,7 @@ export default function CaptureScreen() {
           jobCompanies,
           locations,
           known: knownTitles(titles, allItems, () => null),
+          specs: job?.specs,
           openIn: (at) => allItems.filter((i) => i.jobId === jobId && i.locationId === at && i.status === "open" && i.id !== id).map((i) => i.title),
         },
       );
@@ -268,15 +270,20 @@ export default function CaptureScreen() {
           height: taken.height,
           marks,
           done: walk.done,
+          material: walk.material,
         },
       ]);
+      // The material is there: the item says so, and is ready again if that is all it waited on.
+      if (walk.material && addingTo && addingTo.material?.state !== "on_site") {
+        await data.updateItem(addingTo.id, withMaterial(addingTo, { what: "", tracking: "", expected: null, ...addingTo.material, state: "on_site" }));
+      }
       haptic.success();
       setShot(null);
       // Back to the walk this came from, or to where the camera was opened.
       const back = !!walk.resume;
       capture.doneAdding(
         back
-          ? `Added the ${walk.done ? "done photo" : "photo"} to ${addingTo?.title || "the item"}`
+          ? `Added the ${walk.done ? "done photo" : walk.material ? "photo of the material" : "photo"} to ${addingTo?.title || "the item"}`
           : undefined,
       );
       if (!back) router.back();
@@ -358,6 +365,8 @@ export default function CaptureScreen() {
   const hint = walk.itemId
     ? walk.done
       ? `A photo of the finished work, for ${addingTo?.title || "the item"}.`
+      : walk.material
+        ? `A photo of the material on site, for ${addingTo?.title || "the item"}.`
       : `The photo goes on ${addingTo?.title || "the item"}.`
     : walk.draft
       ? "The photo goes on the new item."

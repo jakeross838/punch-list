@@ -16,6 +16,7 @@
     "test:import": "bash tools/import-test.sh",
     "test:live-writes": "tsx --tsconfig tools/live-writes.tsconfig.json tools/live-writes-db.ts",
     "test:functions": "tsx tools/functions-check.ts",
+    "test:stress": "tsx --tsconfig tools/live-writes.tsconfig.json tools/stress-db.ts",
     "test:speed": "tsx tools/preview-speed.ts",
     "build:functions": "node tools/build-functions.mjs",
     "preview:build": "cd apps/mobile && EXPO_NO_DOTENV=1 npx expo export --platform web && cd ../.. && node tools/build-preview.mjs",

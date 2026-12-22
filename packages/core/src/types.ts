@@ -49,6 +49,10 @@ export interface Job {
   address: string;
   /** Done and put away: off the jobs list until it is opened again. */
   closed: boolean;
+  /** What a month of our supervision costs on it, in dollars, for back charges. Null until it is given. */
+  supervisionMonth?: number | null;
+  /** The job's selections and specs, as pasted: what Claude may name a product from. */
+  specs?: string;
 }
 
 /** What a person is on a job's team. */
@@ -169,10 +173,45 @@ export interface Item {
   planId?: string | null;
   pinX?: number | null;
   pinY?: number | null;
+  /** The days the company said it will do the work, from its page, YYYY-MM-DD: both, or neither. */
+  companyStart?: string | null;
+  companyEnd?: string | null;
+  /** Where its material is: ordered, or on site. Null when nobody has said. */
+  material?: Material | null;
+  /** Damage: who is responsible, and what the back charge is made of. Never on a company's page. */
+  damage?: Damage | null;
+  /** Why it is on the list, for the company's record. */
+  reasons?: Reason[];
   createdBy: string;
   createdAt: string;
   updatedAt: string;
 }
+
+export interface Material {
+  state: 'ordered' | 'on_site';
+  /** What was ordered, in a few words: "Trim faucet, brushed nickel". */
+  what: string;
+  /** The tracking number, or the link to follow it. */
+  tracking: string;
+  /** The day it is expected, YYYY-MM-DD. */
+  expected: string | null;
+}
+
+export interface Damage {
+  /** The company responsible; null until it is known. */
+  companyId: string | null;
+  /** What the repair costs, in dollars. */
+  cost: number | null;
+  /** Hours of our management it takes up. */
+  hours: number | null;
+  /** Days it costs the schedule. */
+  days: number | null;
+  /** What happened, for the paper trail. */
+  note: string;
+}
+
+/** Why an item is on the list: missed, done wrong, not to plan, or warranty work. */
+export type Reason = 'missed' | 'wrong' | 'plan' | 'warranty';
 
 /** A step inside an item. */
 export interface ChecklistEntry {
@@ -340,6 +379,8 @@ export interface Photo {
   removed: boolean;
   /** A photo of the finished work, taken by the team or sent by the company as it marks the work done. */
   done: boolean;
+  /** A photo of the item's material on site. */
+  material?: boolean;
   /** What is in it, in a few words Claude wrote once, for search; null until then. */
   description?: string | null;
   createdBy: string;

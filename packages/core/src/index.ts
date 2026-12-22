@@ -49,3 +49,7 @@ export * from './help';
 export * from './exportAll';
 export * from './names';
 export * from './nextStep';
+export * from './materials';
+export * from './damage';
+export * from './companyRecord';
+export * from './ourChecks';

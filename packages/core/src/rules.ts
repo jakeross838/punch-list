@@ -2,7 +2,10 @@
 // enforce these; the app can, so it does.
 
 import { isAssigned } from './assignees';
+import { readReasons } from './companyRecord';
+import { readDamage } from './damage';
 import { featureOn } from './features';
+import { readMaterial } from './materials';
 import { MAX_HOURS, tidyHours } from './time';
 import type { Item, ItemKind, Person } from './types';
 
@@ -41,6 +44,11 @@ export type ItemFields = Pick<
   | 'planId'
   | 'pinX'
   | 'pinY'
+  | 'companyStart'
+  | 'companyEnd'
+  | 'material'
+  | 'damage'
+  | 'reasons'
 >;
 
 /**
@@ -151,6 +159,9 @@ export function tidyItem<T extends ItemFields>(item: T): T {
     poOrCo: text(item.poOrCo),
     hours: tidyHours(item.hours),
     extra,
+    ...(item.material !== undefined ? { material: readMaterial(item.material) } : {}),
+    ...(item.damage !== undefined ? { damage: readDamage(item.damage) } : {}),
+    ...(item.reasons !== undefined ? { reasons: readReasons(item.reasons) } : {}),
   };
   if (out.ready) {
     out.waitingOn = [];

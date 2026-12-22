@@ -11,7 +11,7 @@ import { featureOn } from './features';
 import { howInput, howPrompt } from './help';
 import { jsonIn } from './planReading';
 import { TITLE_MAX } from './rules';
-import { describeMarks, suggestPrompt, type SuggestContext } from './suggest';
+import { describeMarks, SPECS_MOST, suggestPrompt, type SuggestContext } from './suggest';
 import { tidyTitle } from './titles';
 import type { ColumnMap } from './spreadsheet';
 import type { Mark } from './types';
@@ -141,6 +141,7 @@ function suggestInput(v: unknown): SuggestContext {
     trades: textList(c.trades, 60, 40),
     marks: listOf(c.marks, 30, cleanMark),
     words: clip(c.words, 400),
+    specs: typeof c.specs === 'string' ? c.specs.slice(0, SPECS_MOST) : '',
   };
 }
 

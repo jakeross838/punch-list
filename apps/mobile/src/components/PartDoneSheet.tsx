@@ -45,12 +45,12 @@ function PartDoneForm({ jobId, item, photos, onClose }: { jobId: string; item: I
     const was = item.title;
     try {
       if (!me) throw new RuleError('Sign in to mark items complete');
-      const finished = complete({ ...fieldsOf(item), title: tidyTitle(done).slice(0, TITLE_MAX), ready: true, waitingOn: [], waitingOnItems: [], readyBy: null, visitId: null, priority: false }, me);
+      const finished = complete({ ...fieldsOf(item), title: tidyTitle(done).slice(0, TITLE_MAX), ready: true, waitingOn: [], waitingOnItems: [], readyBy: null, visitId: null, priority: false, damage: null }, me);
       const id = await data.createItem({ ...finished, jobId, locationId: item.locationId, source: 'copy' });
       const pictures = photos.filter((p) => !p.removed && p.uri !== '');
       if (pictures.length > 0) {
         await data
-          .addPhotos(pictures.map((p) => ({ jobId, itemId: id, uri: p.uri, width: p.width, height: p.height, marks: p.marks, description: p.description, done: p.done })))
+          .addPhotos(pictures.map((p) => ({ jobId, itemId: id, uri: p.uri, width: p.width, height: p.height, marks: p.marks, description: p.description, done: p.done, material: p.material })))
           .catch(() => undefined);
       }
       // The company's word that it is all done does not hold: part of it is still to do.

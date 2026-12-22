@@ -1,7 +1,7 @@
 // Made by tools/build-functions.mjs from packages/core. Change it there, then run that.
 // packages/core/src/features.ts
 var FEATURES = ["types", "orders", "checklist", "hours", "visits", "ownerPage"];
-var SHIPPED = { types: false, orders: true, checklist: false, hours: false, visits: false, ownerPage: false };
+var SHIPPED = { types: false, orders: true, checklist: false, hours: true, visits: false, ownerPage: false };
 var state = { ...SHIPPED };
 function featureOn(feature) {
   return state[feature];

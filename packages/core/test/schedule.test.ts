@@ -241,8 +241,8 @@ describe('filling in from the photo', () => {
     expect(prompt).toContain('The photo was taken in Kitchen 109.');
     expect(prompt).toContain('- Adjust cabinet door (Carpentry)');
     expect(prompt).toContain('- Touch up paint (Painting)');
-    // No time: the schedule is not part of the app for now.
-    expect(prompt).not.toContain('hours');
+    // About how long it takes, now that the lists carry it.
+    expect(prompt).toContain('- hours: about how many hours');
     expect(prompt).not.toContain('Ross Built');
     expect(prompt).toContain('- Triple H Painting (Painting)');
     expect(prompt).toContain('Reply with only JSON');

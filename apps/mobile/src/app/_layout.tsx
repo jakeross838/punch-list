@@ -71,6 +71,8 @@ const SCREENS = [
   'jobs/[jobId]/items/[itemId]/index',
   'jobs/[jobId]/activity',
   'jobs/[jobId]/duplicates',
+  'jobs/[jobId]/checks',
+  'jobs/[jobId]/damages',
   'jobs/[jobId]/plans',
   'jobs/[jobId]/owner-update',
   'jobs/[jobId]/day-note',

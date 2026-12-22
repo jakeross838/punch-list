@@ -23,6 +23,7 @@ export function useFillIn(jobId: string) {
   const locations = data.useLocations(jobId);
   const settings = data.useFormSettings();
   const allItems = data.useAllItems();
+  const specs = data.useJobs().find((j) => j.id === jobId)?.specs;
   const [busy, setBusy] = useState(false);
 
   /** The other problems on the photo, each a draft in the same location with the photo and its marks. */
@@ -42,7 +43,7 @@ export function useFillIn(jobId: string) {
     const location = locations.find((l) => l.id === value.locationId)?.label ?? null;
     // What they typed is the problem in their words: Claude goes by it.
     const words = [value.title, value.description].map((w) => w.trim()).filter(Boolean).join('. ');
-    const ctx = suggestContext({ location, words, titles, trades, companies, jobCompanies, marks: photo.marks, known: knownTitles(titles, allItems, () => null) });
+    const ctx = suggestContext({ location, words, titles, trades, companies, jobCompanies, marks: photo.marks, known: knownTitles(titles, allItems, () => null), specs });
     setBusy(true);
     haptic.tap();
     try {

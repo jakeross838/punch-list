@@ -29,7 +29,7 @@ export function samplePage(): Page {
       {
         id: '11111111-1111-4111-8111-111111111111', number: 12, title: 'Install vanity faucets', description: 'Both sinks in the primary bath.',
         location: 'Primary Bath 207', floor: 'Level 2', kind: 'completion', ready: true, waiting_on: [], waiting_for: [], ready_by: null, hours: 2,
-        priority: true, po_or_co: null, checklist: [], confirmed_at: ago(20), marked_done_at: null,
+        priority: true, po_or_co: null, checklist: [], company_start: daysFromNow(2), company_end: daysFromNow(3), material: { state: 'on_site', what: 'Faucets', expected: null }, confirmed_at: ago(20), marked_done_at: null,
         photos: [{ url: photo(WALL), width: 1200, height: 900, marks: [circle, label] }],
       },
       {
@@ -64,6 +64,15 @@ export function answerSample(page: Page, body: Record<string, unknown>): Page {
   if (body.action === 'confirm' && item) item.confirmed_at = body.value === false ? null : now;
   if (body.action === 'done' && item) item.marked_done_at = body.value === false ? null : now;
   if (body.action === 'hours' && item) item.hours = typeof body.value === 'number' ? body.value : null;
+  if (body.action === 'dates') {
+    const ids: unknown[] = Array.isArray(body.items) ? body.items : [body.item];
+    for (const i of page.items) {
+      if (!ids.includes(i.id)) continue;
+      i.company_start = typeof body.start === 'string' ? body.start : null;
+      i.company_end = typeof body.end === 'string' ? body.end : null;
+      if (!i.company_start) i.confirmed_at = null;
+    }
+  }
   if (body.action === 'photo' && item && typeof body.value === 'string') {
     item.photos.push({ url: `data:image/jpeg;base64,${body.value}`, width: Number(body.width) || 1600, height: Number(body.height) || 1200, marks: [], done: true });
   }

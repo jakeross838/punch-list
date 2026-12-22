@@ -19,6 +19,7 @@ import {
   assigneeKey,
   checkItem,
   commentAuthor,
+  companyDaysText,
   complete,
   copyFor,
   featureOn,
@@ -84,6 +85,7 @@ import {
   PhotoView,
   PhotoViewer,
   Pill,
+  shortDate,
   Text,
   Touchable,
   useFeedback,
@@ -321,10 +323,10 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
     feedback.toast({ message });
   }
 
-  /** Add Photo, or Done Photo: a photo of the finished work. */
-  function addPhoto(done = false) {
+  /** Add Photo, or Done Photo: a photo of the finished work. material: of its material, on site. */
+  function addPhoto(done = false, material = false) {
     live.flush();
-    capture.start({ jobId, roomId: item.locationId, itemId: item.id, done });
+    capture.start({ jobId, roomId: item.locationId, itemId: item.id, done, material });
     // From the walk, the camera is right behind this screen: back to it for the photo.
     if (fromCamera) router.back();
     else router.push({ pathname: '/jobs/[jobId]/capture', params: { jobId } });
@@ -382,7 +384,7 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
       let photosCame = true;
       if (pictures.length > 0) {
         try {
-          await data.addPhotos(pictures.map((p) => ({ jobId, itemId: id, uri: p.uri, width: p.width, height: p.height, marks: p.marks, description: p.description })));
+          await data.addPhotos(pictures.map((p) => ({ jobId, itemId: id, uri: p.uri, width: p.width, height: p.height, marks: p.marks, description: p.description, material: p.material })));
         } catch {
           photosCame = false;
         }
@@ -591,6 +593,12 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
                 Done Photo
               </Text>
             </View>
+          ) : photo.material ? (
+            <View style={styles.doneTag} pointerEvents="none" testID="item-photo-material">
+              <Text variant="stamp" color={colors.onBar}>
+                Material on Site
+              </Text>
+            </View>
           ) : null}
         </View>
       ) : looks ? null : (
@@ -609,7 +617,7 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
               feedback="opacity"
               onPress={() => setShown(i)}
               accessibilityRole="button"
-              accessibilityLabel={`Photo ${i + 1}${p.done ? ', a done photo' : ''}`}
+              accessibilityLabel={`Photo ${i + 1}${p.done ? ', a done photo' : p.material ? ', the material on site' : ''}`}
               style={[styles.thumb, i === shown ? styles.thumbOn : null]}
             >
               <PhotoView photo={p} width={44} height={44} />
@@ -685,11 +693,33 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
           onTwin={!looks && item.unfinished && item.status === 'open' && photos.length > 0 ? { label: 'Add the photo to it instead.', onPress: (twin) => void moveTo(twin) } : undefined}
           askClaude={!looks && item.unfinished && item.status === 'open'}
           holdsUp={holdsUp || undefined}
+          onMaterialPhoto={looks || item.status !== 'open' ? undefined : () => afterSheets(() => addPhoto(false, true))}
           photoUri={photo?.uri ?? null}
         >
           {targets.length > 0 && !looks ? (
             <ListSection footer="The photo goes on that item, and this draft comes off the list.">
               <ListRow title={`Add to an Item in ${room?.label ?? 'This Location'}`} icon="plus" accessory="chevron" onPress={() => setMoving(true)} testID="add-to-item" />
+            </ListSection>
+          ) : null}
+          {company && !item.unfinished && item.status !== 'removed' ? (
+            <ListSection header={`Confirmed by ${company.name}`} footer={item.confirmedAt || item.companyStart ? undefined : 'They confirm it on their page, with their days and how long it takes.'} testID="company-confirmed">
+              {(
+                [
+                  ['The Work', item.confirmedAt ? `Confirmed ${dayOf(item.confirmedAt)}` : null, 'confirmed-work'],
+                  ['Their Days', companyDaysText(item, shortDate) || null, 'confirmed-days'],
+                  ['Time It Takes', item.confirmedAt && item.hours ? hoursText(item.hours) : null, 'confirmed-time'],
+                ] as const
+              ).map(([title, said, testID]) => (
+                <ListRow
+                  key={title}
+                  title={title}
+                  field
+                  value={said ?? 'Not Yet'}
+                  valueColor={said ? colors.ok : colors.quiet}
+                  right={said ? <Icon name="checkmark" size={14} color={colors.ok} weight="bold" /> : undefined}
+                  testID={testID}
+                />
+              ))}
             </ListSection>
           ) : null}
           {listed && (follows.length > 0 || !looks) ? (

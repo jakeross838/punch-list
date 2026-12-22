@@ -51,6 +51,8 @@ export function mountList(o: ListOptions): ListView {
   const drafts = new Map<string, string>();
   /** Items whose Other time list is open. */
   const choosingTime = new Set<string>();
+  /** The days picked for everything at once, until they are sent. */
+  let allDays = { start: '', end: '' };
   /** Each item's number in the order to do the work, from the last time the list was drawn. */
   let steps = new Map<string, number>();
   let gone = false;
@@ -112,7 +114,7 @@ export function mountList(o: ListOptions): ListView {
 
   function photoHtml(item: PageItem, photo: PagePhoto, i: number, big: boolean): string {
     return `<button class="ph${big ? ' big' : ''}" data-view="${esc(item.id)}" data-i="${i}" aria-label="${esc(w.openPhoto)}">
-    <img src="${esc(photo.url)}" alt="" loading="lazy" decoding="async">${marksSvg(marksIn(photo), photo.width, photo.height)}${photo.done ? `<span class="tag">${esc(w.done)}</span>` : ''}</button>`;
+    <img src="${esc(photo.url)}" alt="" loading="lazy" decoding="async">${marksSvg(marksIn(photo), photo.width, photo.height)}${photo.done ? `<span class="tag">${esc(w.done)}</span>` : photo.material ? `<span class="tag">${esc(w.materialPhoto)}</span>` : ''}</button>`;
   }
 
   function statusHtml(item: PageItem): string {
@@ -136,9 +138,40 @@ export function mountList(o: ListOptions): ListView {
       (h) => `<button class="chip${on === h ? ' on' : ''}" data-hours="${h}" data-item="${esc(item.id)}"${busy.has(item.id) ? ' disabled' : ''}>${esc(w.hours(h))}</button>`,
     ).join('');
     const options = [`<option value="">${esc(w.pickATime)}</option>`, ...PICK_HOURS.map((h) => `<option value="${h}"${on === h ? ' selected' : ''}>${esc(w.hours(h))}</option>`)].join('');
-    return `<div class="field"><div class="label">${esc(w.howLong)}</div>
+    return `<div class="field"><div class="label">${esc(w.howLong)}${needed(on === null)}</div>
     <div class="chips">${chips}${other ? `<button class="chip on" data-hours="${on}" data-item="${esc(item.id)}">${esc(w.hours(on!))}</button>` : ''}
     ${choosingTime.has(item.id) ? `<select data-other="${esc(item.id)}" aria-label="${esc(w.anotherTime)}">${options}</select>` : `<button class="chip" data-choose="${esc(item.id)}">${esc(w.other_)}</button>`}</div></div>`;
+  }
+
+  const today = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  /** The first day and the last day, for an item or for all of them. The phone's own calendar opens on a tap. */
+  function daysInputs(key: string, start: string, end: string, off: boolean): string {
+    const field = (which: 'start' | 'end', label: string, value: string, min: string) =>
+      `<label class="day"><span>${esc(label)}</span><input type="date" data-day="${which}" data-key="${esc(key)}" value="${esc(value)}" min="${esc(min)}"${off ? ' disabled' : ''}></label>`;
+    return `<div class="days">${field('start', w.firstDay, start, today())}${field('end', w.lastDay, end, start || today())}</div>`;
+  }
+
+  /** Still to be given its days: not one said to be done, or one waiting for a price. */
+  const needsDays = (item: PageItem) => !item.marked_done_at && !isQuoted(item) && !item.company_start;
+
+  const needed = (is: boolean) => (is ? `<span class="need">${esc(w.needed)}</span>` : '');
+
+  function daysHtml(item: PageItem): string {
+    return `<div class="field"><div class="label">${esc(w.yourDays)}${needed(!item.company_start)}</div>
+    ${daysInputs(item.id, item.company_start ?? '', item.company_end ?? '', busy.has(item.id))}</div>`;
+  }
+
+  /** The same days for everything that has none yet, in one go. */
+  function allDaysHtml(items: PageItem[]): string {
+    const without = items.filter(needsDays);
+    if (without.length < 2 || !featureOn('hours')) return '';
+    return `<div class="card all-days" id="all-days"><h2>${esc(w.whenAll)}</h2><p class="hint">${esc(w.whenAllNote(without.length))}</p>
+    ${daysInputs('all', allDays.start, allDays.end, busy.has('all'))}
+    <button class="act yes" data-all-days="1"${busy.has('all') || !allDays.start || !allDays.end ? ' disabled' : ''}>${esc(w.useForAll(without.length))}</button></div>`;
   }
 
   function commentsHtml(key: string, list: PageComment[]): string {
@@ -169,6 +202,7 @@ export function mountList(o: ListOptions): ListView {
       !featureOn('types') ? null : item.kind === 'deficiency' ? w.deficiency : item.kind === 'added_scope' ? (isQuoted(item) ? w.additional : `${w.additional}, ${item.po_or_co}`) : null,
       !featureOn('types') && featureOn('orders') ? orderText(item.po_or_co) || null : null,
       item.marked_done_at || freed.items <= 0 ? null : w.holdsUp(freed.items),
+      item.material ? (item.material.state === 'on_site' ? w.materialOnSite : w.materialOrdered(item.material.expected ? dayText(item.material.expected, w) : null)) : null,
     ].filter(Boolean);
     const checklist = (item.checklist ?? []).filter((c) => c.text.trim());
     const waiting = busy.has(item.id);
@@ -179,7 +213,7 @@ export function mountList(o: ListOptions): ListView {
     ${photos.length > 0 ? `<div class="photos">${photos.map((p, i) => photoHtml(item, p, i, i === 0)).join('')}</div>` : ''}
     <div class="status">${statusHtml(item)}</div>
     ${checklist.length > 0 ? `<ul class="steps">${checklist.map((c) => `<li class="${c.done ? 'did' : ''}">${esc(tr(c.text))}</li>`).join('')}</ul>` : ''}
-    ${item.marked_done_at || !featureOn('hours') ? '' : timeHtml(item)}
+    ${item.marked_done_at || !featureOn('hours') || isQuoted(item) ? '' : `${daysHtml(item)}${timeHtml(item)}`}
     <div class="actions">
       <button class="act${item.confirmed_at ? ' yes' : ''}" data-confirm="${esc(item.id)}"${waiting ? ' disabled' : ''} aria-pressed="${item.confirmed_at ? 'true' : 'false'}">${esc(item.confirmed_at ? w.confirmed : w.confirm)}</button>
       <button class="act${item.marked_done_at ? ' yes' : ''}" data-done="${esc(item.id)}"${waiting ? ' disabled' : ''} aria-pressed="${item.marked_done_at ? 'true' : 'false'}">${esc(item.marked_done_at ? w.notDone : w.markDone)}</button>
@@ -240,6 +274,7 @@ export function mountList(o: ListOptions): ListView {
       <p class="hint">${esc(w.hint(p.builder))}</p>
     </div>
     ${open.length === 0 ? `<div class="card empty"><h2>${esc(w.nothingOpen)}</h2><p>${esc(w.allDone)}</p></div>` : ''}
+    ${allDaysHtml(working)}
     ${sectionHtml(w.readyNow, ordered ? w.startAtOne : w.anyTime, ready)}
     ${sectionHtml(w.waiting, w.eachSays, waiting)}
     ${sectionHtml(w.toBeQuoted, w.quoteEach, quoted)}
@@ -280,7 +315,7 @@ export function mountList(o: ListOptions): ListView {
     const item = page.items.find((i) => i.id === key);
     const el = root.querySelector(`[id="item-${CSS.escape(key)}"]`);
     if (item && el) el.outerHTML = itemHtml(item);
-    else if (key === 'list') render();
+    else if (key === 'list' || key === 'all') render();
   }
 
   // ---------- what a tap does ----------
@@ -304,7 +339,21 @@ export function mountList(o: ListOptions): ListView {
     }
     if (d.confirm) {
       const item = page?.items.find((i) => i.id === d.confirm);
+      if (item && featureOn('hours') && !item.confirmed_at && (!item.company_start || item.hours === null)) {
+        // A yes comes with when and how long.
+        toast(w.daysFirst);
+        return;
+      }
       if (item) void send(item.id, { action: 'confirm', item: item.id, value: !item.confirmed_at });
+      return;
+    }
+    if (d.allDays) {
+      const items = (page?.items ?? []).filter(needsDays).map((i) => i.id);
+      if (!allDays.start || !allDays.end || items.length === 0) return;
+      void send('all', { action: 'dates', items, start: allDays.start, end: allDays.end }, () => {
+        allDays = { start: '', end: '' };
+        toast(w.daysSet(items.length));
+      });
       return;
     }
     if (d.done) {
@@ -360,6 +409,23 @@ export function mountList(o: ListOptions): ListView {
       const id = el.dataset.photo;
       el.value = '';
       if (file) void sendPhoto(id, file);
+      return;
+    }
+    if (el instanceof HTMLInputElement && el.dataset.day && el.dataset.key) {
+      const key = el.dataset.key;
+      const which = el.dataset.day === 'end' ? 'end' : 'start';
+      const item = page?.items.find((i) => i.id === key);
+      const was = key === 'all' ? allDays : { start: item?.company_start ?? '', end: item?.company_end ?? '' };
+      const next = { ...was, [which]: el.value };
+      // One day picked is a one day job until the other is changed; the last day never comes before the first.
+      if (el.value === '') Object.assign(next, { start: '', end: '' });
+      else if (!next.start || !next.end || next.end < next.start) Object.assign(next, { start: el.value, end: el.value });
+      if (key === 'all') {
+        allDays = next;
+        render();
+        return;
+      }
+      if (item && (next.start !== was.start || next.end !== was.end)) void send(item.id, { action: 'dates', item: item.id, start: next.start || null, end: next.end || null });
       return;
     }
     if (el instanceof HTMLInputElement && el.id === 'name') {

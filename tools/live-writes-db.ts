@@ -285,6 +285,13 @@ async function main(): Promise<void> {
     send({ table: 'plan_sheets', op: 'update', id: plan, values: { storage_path: `${jobId}/plans/${plan}.jpg` } });
     await api.updatePlan(plan, { name: 'Level 1 Floor Plan' });
   });
+  await step('material, damage and why it is on the list, with the job saying what supervision costs and its specs', async () => {
+    await api.updateJob(jobId, { supervisionMonth: 18500.5, specs: "Kitchen walls: Sherwin Williams Alabaster SW 7008\nIt's the owner's pick" });
+    await api.updateItem(third, { material: { state: 'ordered', what: 'Towel bar', tracking: '1Z999AA10123456784', expected: '2027-01-04' }, damage: { companyId: sms, cost: 1200.5, hours: 10, days: null, note: "Mike's slab" }, reasons: ['missed', 'wrong'] });
+    await api.addPhotos([{ jobId, itemId: third, uri: 'file:///tmp/material.jpg', width: 3024, height: 4032, marks: [], material: true }]);
+    await api.updateItem(third, { material: null, reasons: [] });
+    await api.updateItem(third, { material: { state: 'on_site', what: 'Towel bar', tracking: '', expected: null }, reasons: ['missed'] });
+  });
   await step('the first task done: the item waiting on it is ready', async () => {
     await api.updateItem(first, { status: 'complete', completedBy: jake.id, completedAt: new Date().toISOString() });
   });
@@ -552,6 +559,10 @@ async function main(): Promise<void> {
     `select ((select string_agg(label || '|' || coalesce(floor, ''), ',' order by sort_order) from public.locations where job_id = ${lit(copied)}) = (select string_agg(label || '|' || coalesce(floor, ''), ',' order by sort_order) from public.locations where job_id = ${lit(jobId)} and active and id <> ${lit(laundry)}))::text || ',' || (select count(*) from public.locations where job_id = ${lit(copied)} and walked_at is not null)`,
     'true,0',
   );
+  check('the material, the damage and the reason as they were set', `select (material ->> 'state') || ',' || (damage ->> 'cost') || ',' || (damage ->> 'note') || ',' || array_to_string(reasons, '|') from public.items where id = ${lit(third)}`, "on_site,1200.5,Mike's slab,missed");
+  check('what supervision costs and the specs', `select supervision_month || ',' || (specs like '%owner''s pick') from public.jobs where id = ${lit(jobId)}`, '18500.5,true');
+  check('a material photo is one, and stays one', `select count(*) from public.photos where item_id = ${lit(third)} and material and not done`, '1');
+  check('every change to the damage is in the history', `select (count(*) > 0)::text from public.item_history where item_id = ${lit(third)} and field = 'damage'`, 'true');
   check('the room Sam typed in, on its floor', `select label || ',' || coalesce(floor, '') from public.locations where id = ${lit(laundry)}`, 'Laundry 112,First Floor');
   check(
     // Sam's room goes on the end: only an admin moves the others to make room.

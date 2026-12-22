@@ -131,6 +131,12 @@ const stub = createServer(async (req, res) => {
     answered.push({ fn: url.pathname.slice('/rest/v1/rpc/'.length), ...a });
     return json(200, null);
   }
+  if (url.pathname === '/rest/v1/rpc/trade_set_dates') {
+    const a = JSON.parse(text) as { p_token: string; p_items: string[] };
+    if (a.p_token !== LINK || a.p_items.length !== 1 || a.p_items[0] !== ITEM) return json(403, { code: '42501', message: 'That item is not on this list' });
+    answered.push({ fn: 'trade_set_dates', ...a });
+    return json(200, null);
+  }
   if (url.pathname === '/--/api/v2/push/send' && req.method === 'POST') {
     const messages = JSON.parse(text) as typeof pushed;
     if (messages.some((m) => m.body.includes('PUSH-DOWN'))) return json(500, { errors: [{ code: 'INTERNAL_SERVER_ERROR', message: 'down' }] });
@@ -654,12 +660,15 @@ async function checkTelling() {
   added = [];
   const photo = await call({ t: LINK, action: 'photo', item: ITEM, value: Buffer.from('another jpeg').toString('base64'), width: 1600, height: 1200, name: 'Mike' });
   await call({ t: LINK, action: 'hours', item: ITEM, value: 3, name: 'Mike' });
+  const dates = await call({ t: LINK, action: 'dates', items: [ITEM, 'not an item'], start: '2027-01-04', end: '2027-01-06', name: 'Mike' });
+  const half = await call({ t: LINK, action: 'dates', item: ITEM, start: '2027-01-04', end: '2027-02-31', name: 'Mike' });
+  expect('company-page: the days go in with only real items; a day that is not one is turned down', dates.status === 200 && half.status === 403, `${dates.status} ${half.status}`);
   await call({ t: LINK, action: 'done', item: ITEM, value: false, name: 'Mike' });
   await call({ t: LINK, action: 'confirm', item: ITEM, value: false, name: 'Mike' });
   await quiet();
   expect(
     'company-page: a done photo, the hours, Not Done and taking back a confirm tell nobody',
-    photo.status === 200 && added.length === 1 && answered.length === 3 && pushed.length === 0,
+    photo.status === 200 && added.length === 1 && answered.length === 4 && pushed.length === 0,
     `${photo.status} ${added.length} ${answered.length} ${JSON.stringify(pushed)}`,
   );
 

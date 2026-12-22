@@ -21,6 +21,18 @@ export interface Words {
   readyBy(day: string): string;
   noReadyDate: string;
   howLong: string;
+  yourDays: string;
+  firstDay: string;
+  lastDay: string;
+  whenAll: string;
+  whenAllNote(n: number): string;
+  useForAll(n: number): string;
+  daysSet(n: number): string;
+  daysFirst: string;
+  needed: string;
+  materialOnSite: string;
+  materialOrdered(day: string | null): string;
+  materialPhoto: string;
   hours(h: number): string;
   pickATime: string;
   other_: string;
@@ -97,6 +109,18 @@ export const EN: Words = {
   readyBy: (day) => `Ready by ${day}`,
   noReadyDate: 'No ready date yet',
   howLong: 'How long it takes',
+  yourDays: 'When you will do it',
+  firstDay: 'First Day',
+  lastDay: 'Last Day',
+  whenAll: 'When Can You Do These?',
+  whenAllNote: (x) => `${n(x, 'item needs', 'items need')} your days. Give the same days to all of them here, then change any one below.`,
+  useForAll: (x) => `Use for All ${x}`,
+  daysSet: (x) => `Your days are on ${n(x, 'item', 'items')}`,
+  daysFirst: 'Say when you will do it and how long it takes, then confirm',
+  needed: 'Needed',
+  materialOnSite: 'Material on site',
+  materialOrdered: (day) => (day ? `Material ordered, expected ${day}` : 'Material ordered'),
+  materialPhoto: 'Material',
   hours: (h) => hoursText(h),
   pickATime: 'Pick a time',
   other_: 'Other',
@@ -136,7 +160,7 @@ export const EN: Words = {
   soKnows: (b) => `So ${b} knows who answered`,
   hint: (b) =>
     featureOn('hours')
-      ? `Confirm each item, say about how long it takes, and tap Mark Done when it is finished. ${b} sees every answer right away.`
+      ? `Give your days and about how long each item takes, confirm it, and tap Mark Done when it is finished. ${b} sees every answer right away.`
       : `Confirm each item, and tap Mark Done when it is finished. ${b} sees every answer right away.`,
   nothingOpen: 'Nothing open',
   allDone: 'Everything on your list here is done. Thank you.',
@@ -176,6 +200,18 @@ export const ES: Words = {
   readyBy: (day) => `Listo para el ${day}`,
   noReadyDate: 'Todavía sin fecha',
   howLong: 'Cuánto tiempo toma',
+  yourDays: 'Cuándo lo va a hacer',
+  firstDay: 'Primer Día',
+  lastDay: 'Último Día',
+  whenAll: '¿Cuándo Puede Hacer Estos?',
+  whenAllNote: (x) => `${n(x, 'trabajo necesita', 'trabajos necesitan')} sus días. Ponga aquí los mismos días para todos y luego cambie cualquiera abajo.`,
+  useForAll: (x) => `Usar para los ${x}`,
+  daysSet: (x) => `Sus días están en ${n(x, 'trabajo', 'trabajos')}`,
+  daysFirst: 'Diga cuándo lo va a hacer y cuánto toma, y luego confirme',
+  needed: 'Falta',
+  materialOnSite: 'El material está en la obra',
+  materialOrdered: (day) => (day ? `Material pedido, se espera el ${day}` : 'Material pedido'),
+  materialPhoto: 'Material',
   hours: horas,
   pickATime: 'Escoja un tiempo',
   other_: 'Otro',
@@ -215,7 +251,7 @@ export const ES: Words = {
   soKnows: (b) => `Para que ${b} sepa quién respondió`,
   hint: (b) =>
     featureOn('hours')
-      ? `Confirme cada trabajo, diga más o menos cuánto toma y toque Marcar Hecho cuando esté terminado. ${b} ve cada respuesta enseguida.`
+      ? `Diga sus días y más o menos cuánto toma cada trabajo, confírmelo y toque Marcar Hecho cuando esté terminado. ${b} ve cada respuesta enseguida.`
       : `Confirme cada trabajo y toque Marcar Hecho cuando esté terminado. ${b} ve cada respuesta enseguida.`,
   nothingOpen: 'Nada pendiente',
   allDone: 'Todo en su lista aquí está hecho. Gracias.',

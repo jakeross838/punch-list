@@ -186,3 +186,12 @@ export function holidayGroups(list: Holiday[]): { name: string; days: string[] }
   }
   return out;
 }
+
+/**
+ * The days a company said it will do the work: "January 4 to January 6", or the one day; '' when it
+ * has given none. day: how a day reads there.
+ */
+export function companyDaysText(item: { companyStart?: string | null; companyEnd?: string | null }, day: (ymd: string) => string): string {
+  if (!isDay(item.companyStart) || !isDay(item.companyEnd)) return '';
+  return item.companyStart === item.companyEnd ? day(item.companyStart) : `${day(item.companyStart)} to ${day(item.companyEnd)}`;
+}

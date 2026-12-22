@@ -38,6 +38,8 @@ export interface FillJob {
   locations: Location[];
   /** The wording already used on the company's items. */
   known?: KnownTitle[];
+  /** The job's selections and specs. */
+  specs?: string;
   /** The open titles in the draft's location, so nothing on the list already is added again. */
   openIn?: (locationId: string) => string[];
 }
@@ -101,7 +103,7 @@ async function run() {
   try {
     const location = job.locations.find((l) => l.id === task.item.locationId)?.label ?? null;
     const words = [task.item.title, task.item.description].map((w) => w.trim()).filter(Boolean).join('. ');
-    const ctx = suggestContext({ location, words, titles: job.titles, trades: job.trades, companies: job.companies, jobCompanies: job.jobCompanies, marks: task.photo.marks, known: job.known });
+    const ctx = suggestContext({ location, words, titles: job.titles, trades: job.trades, companies: job.companies, jobCompanies: job.jobCompanies, marks: task.photo.marks, known: job.known, specs: job.specs });
     const [suggestion, ...others] = readSuggestions(await askClaude('fill-in', ctx, [task.photo.uri]), ctx);
     tried.add(task.item.id);
     if (suggestion && !touched.has(task.item.id)) {

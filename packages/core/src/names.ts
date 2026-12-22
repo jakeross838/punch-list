@@ -49,14 +49,15 @@ const usualWords = (title: string) => SWAPS.reduce((t, s) => t.replace(s.find, `
 
 /** What a title says, whichever way it is written: the same for two titles that are the same name. */
 export function nameKey(title: string): string {
-  return usualWords(title)
+  const words = usualWords(title)
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .split(' ')
     .filter((w) => w !== '' && !SMALL.has(w))
-    .map(single)
-    .sort()
-    .join(' ');
+    .map(single);
+  // The words in any order; numbers in the order written, since "from wall 2 to 3" is not "from wall 3 to 2".
+  const counted = (w: string) => /\d/.test(w);
+  return [...words.filter((w) => !counted(w)).sort(), ...words.filter(counted)].join(' ');
 }
 
 const plain = (title: string) => title.trim().replace(/\s+/g, ' ').toLowerCase();

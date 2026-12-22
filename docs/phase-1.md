@@ -461,7 +461,7 @@ Jake: "Can you clear all items out of fish, I want to start fresh and make a lis
 
 ## Jake's own walk (21 December 2026)
 
-Jake walked the first job himself on 17 and 18 December with build 19 (45 items on a new copy of the job) and sent thirty notes. Each was checked against the app and against what he had made. This round is what needed no change to the database; it is built and checked, and not live.
+Jake walked the first job himself on 17 and 18 December with build 19 (45 items on a new copy of the job) and sent thirty notes. Each was checked against the app and against what he had made. The first half is what needed no change to the database; it is built and checked, and not live.
 
 **Built**
 
@@ -480,14 +480,29 @@ Jake walked the first job himself on 17 and 18 December with build 19 (45 items 
 
 **Checked:** 462 unit tests (22 new), both type checks, lint, the 90 function checks, 160 of the phone's writes through the database's rules (Part Done and a next step among them), the database checks, the companies' pages and the station, and the walk through the preview, 91 steps, as it goes out and with every part on, with no errors. Not seen on a phone.
 
-**To put it live,** once Jake says so: the companies' pages first (an older page leaves a line or a highlight off a photo, and does not know the new colors), then the `ai` function, then build 20.
+**Live on 21 December 2026** as build 20, on Jake's say so ("Work through this and stress test until all my feedback is live and pushed").
+
+### The rest of the thirty notes (21 and 22 December 2026)
+
+The same say so covers this half and its database change (`..._days_materials_damages.sql`). Every new column is on a table the phones already have, so what is synced did not change.
+
+**Built**
+
+- **Material,** under Details: Ordered (what it is, the tracking number with Track It for UPS, FedEx and the post office, and the day it is expected) makes the item wait on Material Delivery; On Site makes it ready again unless something else holds it up. Take a Photo of It marks the photo as the material and sets On Site. The companies see where the material is, never the tracking number.
+- **The company's own days and time.** Its page asks for a first day, a last day and how long the work takes, for each item or the same days for everything at once, and it cannot confirm without them (the database holds the rule). The item has Confirmed by the company: the work, their days, the time it takes, each with a check or Not Yet. That is how "Clear show the verified fields" was read; Jake has not said otherwise. Days that go by with the work still open say Past on the row. Hours are back on for every build because of this.
+- **Damage,** under Details: who is responsible, what happened, the repair, our hours and the days lost. The back charge is the repair, plus a month of supervision over 173.33 working hours for each hour, plus a month over 21.67 working days for each day. The month's cost is in Job Setup. Damages, on the job's menu, adds it up by company and makes the back charge as a PDF with the photo and the day it was written down. No company's page or list shows any of it; the database checks hold that.
+- **Why it is on the list** (missed, done wrong, not to plan, warranty) and **a company's record,** on its screen: answers within 3 days, finishes when they said, right the first time, their average as a score, damages, and what keeps coming up. It comes from the history, needs three items behind a share before it shows, and a Complete taken back within ten minutes does not count.
+- **Our Checks,** on the job's menu: what our own team checks, by stage, onto the list once in each location it belongs in.
+- **Waiting on anything, for everything at once:** a list of what waits on one thing (Furniture Move, typed in) takes one Expected By for all of it, beside Stop Waiting.
+- **Duplicates say how sure they are:** Certain, Likely or Possible. The job shows Duplicates when there are certain ones, and one tap merges them all. Nothing merges by itself: two spots in one room can carry the same words, so a person looks first, and no photo or comment is lost.
+- **Exact selections:** Job Setup keeps the job's selections and specs. When Claude fills in an item it may name one, and the app keeps it only when it is in the specs word for word.
+
+**The crowd test** (`npm run test:stress`): twenty people, each on their own connection through the access rules, save 800 items and photos at once; then ten phones at five companies answer while all twenty keep editing; then two people merge the same duplicates at the same moment. Nothing lost, no number given twice, nothing stuck, one of each left. It found one thing to fix: titles with the same numbers in another order ("from wall 2 to 3", "from wall 3 to 2") counted as the same name. Numbers now keep their order.
 
 **Waiting on Jake**
 
-- The Claude key: one photo into many items, reading the plans for locations and companies, and the closer duplicate check all wait on it.
-- A database change, not started: what an item's material is (on site with a photo, or its tracking number and expected day); the company's own days and time for its work, asked for on its page; damages with who is responsible and what the back charge comes to; and reasons on items to score companies by.
-- Waiting on a schedule item: the schedule is out of the app since 5 November, so for now it is typed as what the item waits on.
-- "Clear show the verified fields": which fields he means.
+- The Claude key: one photo into many items, reading the plans, exact selections, and Claude's check of the likely duplicates all wait on it.
+- Every item now needs days and a time before a company can confirm it. If that is too much to ask of the small ones, say so.
 
 ## Rounds 3 to 5 (rebuilt on 8 November 2026)
 

@@ -9,6 +9,9 @@
 
 import {
   commentCountText,
+  companyDaysText,
+  dayOfDate,
+  materialText,
   featureOn,
   freesText,
   holdText,
@@ -139,7 +142,12 @@ export const ItemRow = memo(function ItemRow({
   const kind = item.kind === 'completion' || item.unfinished ? undefined : status.tone === 'quote' ? 'Additional' : kindText(item);
   const time = featureOn('hours') && item.hours !== null && item.hours > 0 && open ? hoursText(item.hours) : undefined;
   const frees = open && freed ? freesText(freed) || undefined : undefined;
-  const where = [location, assignee, frees, kind, time].filter(Boolean).join(' · ');
+  // The company's own days, or that they have gone by with the work still open; and where its material is.
+  const days = !open || item.markedDoneAt ? '' : item.companyEnd && item.companyEnd < dayOfDate(new Date()) ? `Past ${shortDate(item.companyEnd)}` : companyDaysText(item, shortDate);
+  // On its way, the Waiting line says it already; once it is there, the row says so.
+  const material = open && (item.ready || item.material?.state === 'on_site') ? materialText(item.material, shortDate) : '';
+  const damage = item.damage && item.status !== 'removed' ? 'Damage' : undefined;
+  const where = [location, assignee, frees, kind, time, days, material, damage].filter(Boolean).join(' · ');
   const priority = open && !item.unfinished && isPriority(item, freed);
   const numbered = open && !!step && !select;
   const confirmed = open && !!item.confirmedAt && !item.markedDoneAt && !item.unfinished;

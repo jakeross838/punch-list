@@ -66,6 +66,7 @@ interface PagePhoto {
   height: number;
   marks: unknown;
   done?: boolean;
+  material?: boolean;
 }
 interface PageItem {
   photos: PagePhoto[];
@@ -87,6 +88,13 @@ function nameOf(value: unknown): string | null {
   return clean === '' ? null : clean;
 }
 
+/** A day as the page sends it, YYYY-MM-DD, and a real one; or none. */
+function dayOf(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value ? value : null;
+}
+
 class Refused extends Error {}
 
 /** Each photo's address for the next hour, by its path in storage. */
@@ -104,7 +112,7 @@ async function signAll(list: PagePhoto[]): Promise<Map<string, string>> {
 /** The photos as the page shows them: no paths, only their addresses for the next hour. */
 const shownPhotos = (list: PagePhoto[], signed: Map<string, string>) =>
   list
-    .map((p) => ({ width: p.width, height: p.height, marks: p.marks, done: p.done === true, url: signed.get(p.storage_path) ?? null }))
+    .map((p) => ({ width: p.width, height: p.height, marks: p.marks, done: p.done === true, material: p.material === true, url: signed.get(p.storage_path) ?? null }))
     .filter((p) => p.url !== null) as unknown as PagePhoto[];
 
 async function page(token: string): Promise<Page | null> {
@@ -154,6 +162,15 @@ async function answer(token: string, body: Record<string, unknown>): Promise<voi
     if (text === '') throw new Refused('Write the comment first');
     await call('trade_comment', { p_item: item, p_body: text, p_name: name });
     return;
+  }
+  if (action === 'dates') {
+    // One item, or every one the company gives the same days: both days, or neither to take them back.
+    const items = (Array.isArray(body.items) ? body.items : [body.item]).filter((v): v is string => typeof v === 'string' && UUID.test(v)).slice(0, 1000);
+    const start = dayOf(body.start);
+    const end = dayOf(body.end);
+    if (items.length === 0) throw new Refused('That item is not on this list');
+    if ((start === null) !== (end === null)) throw new Refused('Pick the first day and the last day');
+    return call('trade_set_dates', { p_items: items, p_start: start, p_end: end, p_name: name });
   }
   if (!item) throw new Refused('That item is not on this list');
   if (action === 'confirm') return call('trade_confirm', { p_item: item, p_confirmed: body.value !== false, p_name: name });

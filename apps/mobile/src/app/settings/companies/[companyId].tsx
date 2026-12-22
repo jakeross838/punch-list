@@ -5,6 +5,7 @@
 import { isAdmin, type Contact } from '@punch/core';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { CompanyRecordCard } from '@/components/CompanyRecordCard';
 import { ContactSheet } from '@/components/ContactSheet';
 import { useAddTrade } from '@/components/useAddTrade';
 import { colors } from '@/constants/theme';
@@ -122,6 +123,7 @@ function CompanyDetail({ companyId }: { companyId: string }) {
         ))}
         {admin ? <ListRow title="Add Person" icon="plus" tone="tint" onPress={() => setOpen({ contact: null })} testID="add-contact" /> : null}
       </ListSection>
+      <CompanyRecordCard companyId={company.id} />
       {off.length > 0 ? (
         <ListSection header="Switched Off" footer="They get nothing. Switch one back on to send to them again.">
           {off.map((c) => (

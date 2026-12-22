@@ -78,6 +78,8 @@ export interface NewPhoto {
   marks: Mark[];
   /** A photo of the finished work. */
   done?: boolean;
+  /** A photo of the material on site. */
+  material?: boolean;
   /** What is in it, when that is already known: a copy keeps the words Claude wrote for the first. */
   description?: string | null;
 }
@@ -234,6 +236,8 @@ export interface DataApi {
   useActivity(jobId: string): Activity[];
   /** What happened lately on every job you see, newest first: the Updates list. */
   useUpdates(): Activity[];
+  /** On every job: when items were completed, opened again and sent back, and what the companies confirmed and marked done. */
+  useRecordHistory(): Activity[];
   /** The job's comments, internal notes and ones taken back included. */
   useComments(jobId: string): Comment[];
   /** Admins only. The Project Manager, when given, goes on the team. */
@@ -245,7 +249,7 @@ export interface DataApi {
    */
   addSampleJob(photos: SamplePhotoFiles): Promise<string>;
   /** Admins only. Closed puts the job away; opening it again brings it back. */
-  updateJob(id: string, patch: Partial<Pick<Job, 'name' | 'address' | 'closed'>>): Promise<void>;
+  updateJob(id: string, patch: Partial<Pick<Job, 'name' | 'address' | 'closed' | 'supervisionMonth' | 'specs'>>): Promise<void>;
   /**
    * Admins only. Deletes the job and everything on it (items, photos, comments, its log) for
    * everyone, for good. On the phone it needs a signal, and every change made here up first.

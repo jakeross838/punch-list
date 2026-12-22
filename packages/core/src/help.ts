@@ -56,6 +56,42 @@ export const HELP: readonly HelpEntry[] = [
     answer: 'Yes. Tap Say It in the job\'s menu and say what is left to do. Claude writes it down as items, puts each in its location and assigns it when you said who does it. Check them over, then add them.',
   },
   {
+    id: 'materials',
+    topic: 'Items',
+    question: 'How do I say material is ordered or on site?',
+    answer: 'On the item, open Details and tap Material. Ordered takes what it is, the tracking number and the day it is expected, and the item waits on the delivery. On Site makes it ready again, and Take a Photo of It shows the company the material is there.',
+  },
+  {
+    id: 'damage',
+    topic: 'Items',
+    question: 'How do I log damage and make a back charge?',
+    answer: "Take a photo of it as an item, then under Details tap Damage. Pick who is responsible, say what happened, and put in the repair cost, our hours and the days lost. Damages, in the job's menu, adds them up by company and makes the back charge as a PDF. Put what a month of supervision costs in Job Setup first. Companies never see any of it.",
+  },
+  {
+    id: 'our-checks',
+    topic: 'Items',
+    question: 'Where are our own checks, like testing the dishwasher?',
+    answer: "In the job's menu, tap Our Checks. Pick the stage, tick the ones that apply and pick who does them. Each goes on the list once in every location it belongs in, assigned to our own team.",
+  },
+  {
+    id: 'duplicates',
+    topic: 'Items',
+    question: 'What if two people put the same thing on the list?',
+    answer: "The job shows Duplicates when the same work is on it twice for certain. Tap it, then Merge: one stays, with every photo and comment on it. Find Duplicates, in the job's menu, also shows the likely and possible ones.",
+  },
+  {
+    id: 'company-record',
+    topic: 'Companies',
+    question: 'How is a company scored?',
+    answer: "In Me, open Companies and tap one. Its record comes from every job: how fast it answers, whether it finishes when it said, whether the work was right the first time, its damages, and what keeps coming up. Under Details on an item, Why It Is on the List marks work as missed, done wrong, not to plan or warranty.",
+  },
+  {
+    id: 'company-days',
+    topic: 'Companies',
+    question: 'How do companies give their days?',
+    answer: 'On their page, each item asks for a first day, a last day and how long it takes, and they can give the same days to everything at once. They cannot confirm an item without them. The item shows what they confirmed, and says so when their days have passed.',
+  },
+  {
     id: 'no-signal',
     topic: 'This Phone',
     question: 'Does it work with no signal?',
@@ -161,7 +197,7 @@ export const HELP: readonly HelpEntry[] = [
     id: 'company-page',
     topic: 'Lists and Pages',
     question: "What is a company's page?",
-    answer: 'Each company has its own private page for each job, from the link on its list, with no account to set up. It shows its work and its dates; the company confirms them, marks work done with a photo and comments, and it all shows in the app right away. A page can be in Spanish.',
+    answer: 'Each company has its own private page for each job, from the link on its list, with no account to set up. It shows its work; the company gives its days and how long each item takes, confirms it, marks it done with a photo and comments, and it all shows in the app right away. A page can be in Spanish.',
   },
   {
     id: 'send-lists',

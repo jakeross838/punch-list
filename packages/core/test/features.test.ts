@@ -58,7 +58,12 @@ import {
   type Visit,
 } from '../src/index';
 
-beforeAll(() => resetFeatures());
+// What goes out has the time an item takes on; the checks after the first are of the app without it.
+const withoutHours = () => {
+  resetFeatures();
+  setFeatures({ hours: false });
+};
+beforeAll(withoutHours);
 // The files after this one in the same worker, if any, get every part back on.
 afterAll(() => setFeatures(featuresFrom('all')));
 
@@ -94,9 +99,11 @@ const crown = item({ id: 'crown', title: 'Install crown', locationId: 'a', hours
 const list = [scratch, shelf, niche, crown];
 
 describe('what goes out', () => {
-  it('has every part switched off but the order an item belongs to', () => {
-    expect(SHIPPED).toEqual({ types: false, orders: true, checklist: false, hours: false, visits: false, ownerPage: false });
-    expect(FEATURES.filter((f) => featureOn(f))).toEqual(['orders']);
+  it('has every part switched off but the order an item belongs to and the time it takes', () => {
+    expect(SHIPPED).toEqual({ types: false, orders: true, checklist: false, hours: true, visits: false, ownerPage: false });
+    resetFeatures();
+    expect(FEATURES.filter((f) => featureOn(f))).toEqual(['orders', 'hours']);
+    withoutHours();
   });
 
   it('reads the parts a build names to switch on, and nothing else', () => {
@@ -112,7 +119,7 @@ describe('what goes out', () => {
     expect(isPriced(shelf)).toBe(false);
     expect(kindText(niche)).toBe('Additional, Change Order 14');
     expect(featureOn('hours')).toBe(false);
-    resetFeatures();
+    withoutHours();
     expect(isPriced(shelf)).toBe(true);
     expect(kindText(niche)).toBe('');
   });

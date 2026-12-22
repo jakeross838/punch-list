@@ -7,6 +7,7 @@
 
 import { assigneeKey } from './assignees';
 import { waitingOnIt } from './holds';
+import { nameKey } from './names';
 import type { Item } from './types';
 
 /** Words that say what to do or how much, not what the thing is: two items share their thing, not these. */
@@ -113,6 +114,68 @@ export function closePairs<T extends Matchable>(items: T[], apart: Set<string> =
   return pairs.sort((p, q) => q.score - p.score);
 }
 
+/**
+ * How sure a pair is the same work. Certain: the same location, the same name (said another way
+ * counts) and the same company, with nothing in the details that tells them apart. Likely and
+ * possible go by how much of their wording they share.
+ */
+export type Sureness = 'certain' | 'likely' | 'possible';
+export const SURENESS_LABELS: Record<Sureness, string> = { certain: 'Certain', likely: 'Likely', possible: 'Possible' };
+
+const flat = (t: string) => t.replace(/[^a-z0-9]+/gi, ' ').trim().toLowerCase();
+
+function certain(a: Matchable, b: Matchable): boolean {
+  const ka = assigneeKey({ companyId: a.companyId ?? null, assignedTo: a.assignedTo ?? null });
+  const kb = assigneeKey({ companyId: b.companyId ?? null, assignedTo: b.assignedTo ?? null });
+  if (ka && kb && ka !== kb) return false;
+  return a.locationId === b.locationId && nameKey(a.title) === nameKey(b.title) && flat(a.description) === flat(b.description);
+}
+
+export function sureness(a: Matchable, b: Matchable, score = likeness(a, b)): Sureness {
+  if (certain(a, b)) return 'certain';
+  return score >= 0.9 ? 'likely' : 'possible';
+}
+
+/** The pairs that are certain, without weighing every other pair: quick enough to count on the job screen. */
+export function certainPairs<T extends Matchable>(items: T[], apart: Set<string> = new Set()): { a: T; b: T }[] {
+  const byName = new Map<string, T[]>();
+  for (const i of items) {
+    if (i.status !== 'open' || i.title.trim() === '' || !i.locationId) continue;
+    const key = `${i.locationId}|${nameKey(i.title)}`;
+    byName.set(key, [...(byName.get(key) ?? []), i]);
+  }
+  const out: { a: T; b: T }[] = [];
+  for (const list of byName.values()) {
+    for (let x = 0; x < list.length; x += 1) for (let y = x + 1; y < list.length; y += 1) if (!apart.has(pairKey(list[x]!.id, list[y]!.id)) && certain(list[x]!, list[y]!)) out.push({ a: list[x]!, b: list[y]! });
+  }
+  return out;
+}
+
+/**
+ * Merging every certain pair in one pass: which item goes onto which. Three of the same become one:
+ * each goes straight onto the one kept, and nothing merges twice.
+ */
+export function mergeAllPlan<T extends Matchable & Pick<Item, 'companyId' | 'assignedTo' | 'number' | 'createdAt'> & Partial<Pick<Item, 'damage'>>>(pairs: { a: T; b: T }[]): { keep: T; gone: T }[] {
+  const at = new Map<string, T>();
+  const byId = new Map<string, T>();
+  const top = (i: T): T => {
+    let now = i;
+    while (at.has(now.id)) now = at.get(now.id)!;
+    return now;
+  };
+  for (const { a, b } of pairs) {
+    byId.set(a.id, a);
+    byId.set(b.id, b);
+    const x = top(a);
+    const y = top(b);
+    // Two that met through a third one still have to be the same for certain.
+    if (x.id === y.id || !certain(x, y)) continue;
+    const [keep, gone] = keeperOf(x, y);
+    at.set(gone.id, keep);
+  }
+  return [...at.keys()].map((id) => ({ keep: top(byId.get(id)!), gone: byId.get(id)! }));
+}
+
 /** One key for a pair, whichever comes first. */
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
@@ -120,8 +183,9 @@ export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${
  * Which of two duplicates to keep: the one already on a list (not a draft), then the one with the
  * most done to it (assigned, described), then the older.
  */
-export function keeperOf<T extends Matchable & Pick<Item, 'companyId' | 'assignedTo' | 'number' | 'createdAt'>>(a: T, b: T): [keep: T, merge: T] {
-  const weight = (i: T) => (i.unfinished ? 0 : 4) + (i.companyId || i.assignedTo ? 2 : 0) + (i.description.trim() ? 1 : 0);
+export function keeperOf<T extends Matchable & Pick<Item, 'companyId' | 'assignedTo' | 'number' | 'createdAt'> & Partial<Pick<Item, 'damage'>>>(a: T, b: T): [keep: T, merge: T] {
+  // Damage written down is never the one that comes off the list.
+  const weight = (i: T) => (i.damage ? 8 : 0) + (i.unfinished ? 0 : 4) + (i.companyId || i.assignedTo ? 2 : 0) + (i.description.trim() ? 1 : 0);
   if (weight(a) !== weight(b)) return weight(a) > weight(b) ? [a, b] : [b, a];
   return a.createdAt <= b.createdAt ? [a, b] : [b, a];
 }

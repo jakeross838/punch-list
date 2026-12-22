@@ -26,6 +26,10 @@ const jobs = new Table({
   address: column.text,
   item_counter: column.integer,
   archived: column.integer,
+  /** What a month of supervision costs, for back charges. */
+  supervision_month: column.real,
+  /** The selections and specs, as pasted. */
+  specs: column.text,
   created_at: column.text,
 });
 
@@ -140,6 +144,15 @@ const items = new Table(
     plan_id: column.text,
     pin_x: column.real,
     pin_y: column.real,
+    /** The days the company said it will do the work, from its page. */
+    company_start: column.text,
+    company_end: column.text,
+    /** JSON: where its material is. */
+    material: column.text,
+    /** JSON: damage, who is responsible and what it costs. */
+    damage: column.text,
+    /** JSON: why it is on the list. */
+    reasons: column.text,
     created_by: column.text,
     created_at: column.text,
     updated_at: column.text,
@@ -235,6 +248,8 @@ const photos = new Table(
     removed: column.integer,
     /** A photo of the finished work. */
     done: column.integer,
+    /** A photo of the material on site. */
+    material: column.integer,
     /** What is in it, in a few words Claude wrote, for search. */
     description: column.text,
     created_by: column.text,

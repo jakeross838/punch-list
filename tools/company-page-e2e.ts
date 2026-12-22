@@ -19,7 +19,8 @@ const { chromium } = createRequire(import.meta.url)('playwright') as typeof impo
 // out, with the type and its order, To Be Quoted and the ask for a time switched off.
 const NAMED = process.env.EXPO_PUBLIC_FEATURES ?? '';
 const BUILT = NAMED.split(',').map((s) => s.trim().toLowerCase());
-const on = (part: 'types' | 'hours') => BUILT.includes('all') || BUILT.includes(part);
+// The time and the days go out with every build.
+const on = (part: 'types' | 'hours') => part === 'hours' || BUILT.includes('all') || BUILT.includes(part);
 
 const root = process.cwd();
 const html = readFileSync(join(root, 'apps', 'company-page', 'dist', 'c', 'index.html'), 'utf8');
@@ -126,6 +127,13 @@ function ownerAct(body: Json): { status: number; body: unknown } {
   return { status: 200, body: owner };
 }
 
+/** A day this many from now, as the page's calendar gives it. */
+const soon = (n: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 function act(body: Json): { status: number; body: unknown } {
   if (body.o !== undefined) return ownerAct(body);
   if (body.t === SPANISH) return { status: 200, body: spanishPage() };
@@ -143,6 +151,16 @@ function act(body: Json): { status: number; body: unknown } {
       if (!item) return { status: 403, body: { error: 'That item is not on this list' } };
       item.hours = typeof body.value === 'number' ? body.value : null;
       break;
+    case 'dates': {
+      const ids = Array.isArray(body.items) ? body.items : [body.item];
+      for (const i of state.items as Json[]) {
+        if (!ids.includes(i.id)) continue;
+        i.company_start = body.start;
+        i.company_end = body.end;
+        if (!body.start) i.confirmed_at = null;
+      }
+      break;
+    }
     case 'done':
       if (!item) return { status: 403, body: { error: 'That item is not on this list' } };
       item.marked_done_at = body.value === false ? null : new Date().toISOString();
@@ -267,10 +285,34 @@ async function main(): Promise<void> {
   await page.locator('#name').fill('Mike');
   await page.locator('#name').blur();
   const first = page.locator('#item-11111111-1111-4111-8111-111111111111');
-  await first.getByRole('button', { name: 'Confirm' }).click();
-  await first.getByRole('button', { name: '✓ Confirmed' }).waitFor();
-  check(said.some((s) => s.action === 'confirm' && s.name === 'Mike'), 'confirming says who');
   if (on('hours')) {
+    // A yes with no days and no time goes nowhere, and says what it needs.
+    await first.getByRole('button', { name: 'Confirm' }).click();
+    await page.getByText('Say when you will do it and how long it takes, then confirm').waitFor();
+    check(!said.some((s) => s.action === 'confirm'), 'nothing is confirmed without days and a time');
+    // The same days for everything at once.
+    const wanted = on('types') ? 3 : 4;
+    await page.getByRole('heading', { name: 'When Can You Do These?' }).waitFor();
+    check(await page.locator('[data-all-days]').isDisabled(), 'the days for everything wait to be picked');
+    await page.locator('#all-days [data-day="start"]').fill(soon(3));
+    await page.locator('#all-days [data-day="start"]').blur();
+    check((await page.locator('#all-days [data-day="end"]').inputValue()) === soon(3), 'one day picked is a one day job');
+    await page.locator('#all-days [data-day="end"]').fill(soon(5));
+    await page.locator('#all-days [data-day="end"]').blur();
+    await shot('02-days-for-all');
+    await page.getByRole('button', { name: `Use for All ${wanted}` }).click();
+    await page.getByText(`Your days are on ${wanted} items`).waitFor();
+    check((state.items as Json[]).filter((i) => i.company_start === soon(3) && i.company_end === soon(5)).length === wanted, 'the same days go on everything that had none');
+    check((await page.locator('#all-days').count()) === 0, 'with every item given its days, the page stops asking');
+    // One of them on other days.
+    await first.locator('[data-day="end"]').fill(soon(4));
+    await first.locator('[data-day="end"]').blur();
+    await page.waitForTimeout(200);
+    check((state.items[0] as Json).company_end === soon(4), 'one item can have its own days');
+    await first.locator('[data-day="end"]').fill(soon(2));
+    await first.locator('[data-day="end"]').blur();
+    await page.waitForTimeout(200);
+    check((state.items[0] as Json).company_start === soon(2) && (state.items[0] as Json).company_end === soon(2), 'a last day before the first moves both');
     await first.getByRole('button', { name: '2 hours' }).click();
     await page.locator('#item-11111111-1111-4111-8111-111111111111 .chip.on', { hasText: '2 hours' }).waitFor();
     check(state.items[0]!.hours === 2, 'a time one tap away is kept');
@@ -278,6 +320,9 @@ async function main(): Promise<void> {
     await first.locator('select').selectOption('2.5');
     await page.locator('#item-11111111-1111-4111-8111-111111111111 .chip.on', { hasText: '2.5 hours' }).waitFor();
     check(state.items[0]!.hours === 2.5, 'another time from the list is kept');
+    await first.getByRole('button', { name: 'Confirm' }).click();
+    await first.getByRole('button', { name: '✓ Confirmed' }).waitFor();
+    check(said.some((s) => s.action === 'confirm' && s.name === 'Mike'), 'with its days and its time, confirming says who');
   } else {
     check((await first.getByRole('button', { name: '2 hours' }).count()) === 0, 'no time to tap on an item');
     check(!said.some((x) => x.action === 'hours'), 'nothing was sent about a time');

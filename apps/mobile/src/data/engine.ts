@@ -90,6 +90,7 @@ export type Extras = Pick<DataApi, 'sendSignInCode' | 'verifySignInCode' | 'sign
       | 'useMe'
       | 'useActivity'
       | 'useUpdates'
+      | 'useRecordHistory'
       | 'useSync'
       | 'clearRefused'
       | 'addCompanyComment'
@@ -383,6 +384,12 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
       ((jobId) => {
         const s = useStore();
         return useMemo(() => s.activity.filter((a) => a.jobId === jobId), [s.activity, jobId]);
+      }),
+    useRecordHistory:
+      extras.useRecordHistory ??
+      (() => {
+        const s = useStore();
+        return useMemo(() => s.activity.filter((a) => a.kind === 'item_confirmed' || a.kind === 'item_marked_done' || a.field === 'status' || a.field === 'marked_done_at'), [s.activity]);
       }),
     useUpdates:
       extras.useUpdates ??
@@ -1004,6 +1011,7 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
           sortOrder: order + 1,
           removed: false,
           done: p.done ?? false,
+          material: p.material ?? false,
           ...(p.description ? { description: p.description } : {}),
           createdBy: before.me.id,
           createdAt: now(),
@@ -1013,7 +1021,7 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
       const state = get();
       await save(
         { photos: [...state.photos, ...added] },
-        added.map((p) => ({ jobId: p.jobId, itemId: p.itemId, kind: 'photo_added', detail: { photo_id: p.id, ...(p.done ? { done: true } : {}) } })),
+        added.map((p) => ({ jobId: p.jobId, itemId: p.itemId, kind: 'photo_added', detail: { photo_id: p.id, ...(p.done ? { done: true } : {}), ...(p.material ? { material: true } : {}) } })),
       );
     },
     async replacePhoto(id, { uri, width, height, marks }) {
@@ -1036,11 +1044,12 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
         sortOrder: was.sortOrder,
         removed: false,
         done: was.done,
+        material: was.material ?? false,
         createdBy: state.me.id,
         createdAt: now(),
       };
       await save({ photos: [...state.photos.map((p) => (p.id === id ? { ...p, removed: true } : p)), photo] }, [
-        { jobId: was.jobId, itemId: was.itemId, kind: 'photo_added', detail: { photo_id: newId, ...(was.done ? { done: true } : {}) } },
+        { jobId: was.jobId, itemId: was.itemId, kind: 'photo_added', detail: { photo_id: newId, ...(was.done ? { done: true } : {}), ...(was.material ? { material: true } : {}) } },
         { jobId: was.jobId, itemId: was.itemId, kind: 'photo_removed', detail: { photo_id: id } },
       ]);
       return newId;

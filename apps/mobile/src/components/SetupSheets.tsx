@@ -4,7 +4,7 @@
 // location removed from the job stays in the history, and Undo puts either one back. Neither can
 // come off while it still has open items.
 
-import { levelName, renameLocation, SHARED_GROUP, type Job, type LocationKind } from '@punch/core';
+import { levelName, readMoney, renameLocation, SHARED_GROUP, SPECS_KEPT, type Job, type LocationKind } from '@punch/core';
 import { router } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, type TextInput } from 'react-native';
@@ -14,6 +14,50 @@ import { afterSheets, haptic, ListLabeledField, ListRow, ListSection, ListTextFi
 
 const oneLine = (text: string) => text.trim().replace(/\s+/g, ' ');
 const itemCount = (n: number) => `${n} open ${n === 1 ? 'item' : 'items'}`;
+
+/**
+ * What a month of our supervision costs on the job, for back charges, and its selections and specs,
+ * pasted in, for Claude to name an exact product from. Admins and project managers only.
+ */
+export function JobExtras({ job }: { job: Job }) {
+  const data = useData();
+  const feedback = useFeedback();
+  const kept = job.supervisionMonth ? String(job.supervisionMonth) : '';
+  const [month, setMonth] = useState(kept);
+  const [specs, setSpecs] = useState(job.specs ?? '');
+  const bad = month.trim() !== '' && readMoney(month) === null;
+
+  function changes(): Partial<Pick<Job, 'supervisionMonth' | 'specs'>> {
+    const patch: Partial<Pick<Job, 'supervisionMonth' | 'specs'>> = {};
+    const amount = readMoney(month);
+    if (!bad && (amount ?? null) !== (job.supervisionMonth ?? null)) patch.supervisionMonth = amount;
+    if (specs.trim() !== (job.specs ?? '').trim()) patch.specs = specs.trim().slice(0, SPECS_KEPT);
+    return patch;
+  }
+  function save() {
+    if (bad) {
+      feedback.toast({ message: 'What supervision costs is a number, like 18500.' });
+      return;
+    }
+    const patch = changes();
+    if (Object.keys(patch).length > 0) void data.updateJob(job.id, patch);
+  }
+  useSaveOnLeave(() => {
+    const patch = changes();
+    if (Object.keys(patch).length > 0) data.updateJob(job.id, patch).catch(() => undefined);
+  });
+
+  return (
+    <>
+      <ListSection header="Back Charges" footer="What a month of our supervision costs. Damage uses it to figure our time and lost days. Companies never see it." footerTone={bad ? 'danger' : 'default'}>
+        <ListLabeledField label="Supervision" value={month} onChangeText={setMonth} onBlur={save} placeholder="Dollars a Month" keyboardType="decimal-pad" invalid={bad} testID="field-supervision" />
+      </ListSection>
+      <ListSection header="Selections and Specs" footer="Paste the job's selections. When Claude fills in an item and one of them is certainly the one, it copies it in word for word.">
+        <ListTextField multiline minLines={4} value={specs} onChangeText={setSpecs} onBlur={save} maxLength={SPECS_KEPT} placeholder={'Primary Bath: Brizo Litze faucet, Luxe Gold\nKitchen walls: Sherwin Williams Alabaster SW 7008'} accessibilityLabel="Selections and specs" testID="field-specs" />
+      </ListSection>
+    </>
+  );
+}
 
 /** The job's name and address. Each saves when the field is left; only an admin changes them. */
 export function JobFields({ job, editable = true }: { job: Job; editable?: boolean }) {

@@ -12,11 +12,11 @@ import { join } from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright') as typeof import('playwright');
 
 // The parts of the app the page was built with: EXPO_PUBLIC_FEATURES as the build had it. "all" walks
-// the whole app; nothing walks the app as it goes out, with Type and Order, Hours, Visits and the
-// Owner's Page switched off (packages/core/src/features.ts). A step about a part that is off checks
+// the whole app; nothing walks the app as it goes out, with Type and Order, Visits and the
+// Owner's Page switched off (packages/core/src/features.ts); the time an item takes is on in every build. A step about a part that is off checks
 // that the part is not there instead.
 const BUILT = (process.env.EXPO_PUBLIC_FEATURES ?? '').split(',').map((s) => s.trim().toLowerCase());
-const on = (part: 'types' | 'checklist' | 'hours' | 'visits' | 'ownerPage') => BUILT.includes('all') || BUILT.includes(part.toLowerCase());
+const on = (part: 'types' | 'checklist' | 'hours' | 'visits' | 'ownerPage') => part === 'hours' || BUILT.includes('all') || BUILT.includes(part.toLowerCase());
 
 const root = process.cwd();
 const page = readFileSync(join(root, 'local', 'preview', 'index.html'));
@@ -231,9 +231,9 @@ async function main(): Promise<void> {
   const app = tab.frameLocator('iframe');
   const shot = async (name: string) => tab.screenshot({ path: join(shots, `${name}.png`) });
   // E2E_ONLY=new walks only the steps for what is new, on fresh sample data: a quick check.
-  // E2E_ONLY=latest walks only the last round's steps (Round 5: ready for any builder).
+  // E2E_ONLY=latest walks only the last round's steps (the builder's own walk, 21 December 2026).
   const only = process.env.E2E_ONLY;
-  const LATEST = /^New: (Roles:|the free trial|Help:|the builder's logo|Export Everything|Continue with Apple|someone new signs up)/;
+  const LATEST = /^New: (material|damage|Our Checks|one day for everything|a company's record|every certain)/;
   const step = async (name: string, fn: () => Promise<void>) => {
     if (only === 'new' && !name.startsWith('New: ') && name !== 'jobs list opens') return;
     if (only === 'latest' && !LATEST.test(name) && name !== 'jobs list opens') return;
@@ -2412,6 +2412,198 @@ async function main(): Promise<void> {
       await app.getByTestId('back').last().click();
       await app.getByTestId('group-room-1').waitFor();
       await settle(400);
+    });
+    await step('New: material: ordered waits on the delivery, on site is ready again, with a photo of it', async () => {
+      if ((await app.getByTestId('group-room-1').count()) === 0) await app.getByTestId('job-job-preview').click();
+      await app.getByTestId('group-room-1').click();
+      const row = app.getByTestId(/^item-/).filter({ hasText: 'Adjust cabinet door' }).first();
+      await row.click();
+      await seen('item-details').scrollIntoViewIfNeeded();
+      await seen('item-details').click();
+      await seen('field-material').scrollIntoViewIfNeeded();
+      await settle(300);
+      await shot('9a1-details');
+      await seen('field-material').click();
+      await app.getByTestId('material-sheet').waitFor();
+      await app.getByTestId('material-sheet').getByRole('tab', { name: 'Ordered' }).click();
+      await app.getByTestId('material-what').fill('Sconce, aged brass');
+      await app.getByTestId('material-expected').fill('2027-01-04');
+      await app.getByTestId('material-tracking').fill('1Z999AA10123456784');
+      await app.getByTestId('material-track').waitFor();
+      await settle(400);
+      await shot('9a2-material-ordered');
+      await app.getByTestId('material-done').click();
+      await app.getByTestId('material-sheet').waitFor({ state: 'detached' });
+      await seen('field-material').getByText(/Ordered, expected January.4/).waitFor();
+      await app.getByTestId('back').last().click();
+      await row.getByText(/On Material Delivery · Ready by January.4/).waitFor();
+      await settle(400);
+      await shot('9a3-material-row');
+      // A photo of it on site: the item says so by itself, and is ready.
+      await row.click();
+      await seen('item-details').click();
+      await seen('field-material').click();
+      await app.getByTestId('material-sheet').getByRole('tab', { name: 'On Site' }).click();
+      await app.getByTestId('material-photo').click();
+      await app.getByTestId('shutter').waitFor();
+      await app.getByText(/A photo of the material on site/).waitFor();
+      await takePhoto();
+      await app.getByTestId('markup-next').click();
+      await app.getByTestId('markup-canvas').waitFor({ state: 'detached' });
+      await seen('item-photo-material').waitFor();
+      await settle(500);
+      await shot('9a4-material-photo');
+      await app.getByTestId('back').last().click();
+      await row.getByText(/Material on site/).waitFor();
+      await row.getByText('Ready', { exact: true }).waitFor();
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('group-room-1').waitFor();
+      await settle();
+    });
+    await step('New: damage: who is responsible and what it costs, then the back charge as a page', async () => {
+      if ((await app.getByTestId('group-room-1').count()) === 0) await app.getByTestId('job-job-preview').click();
+      await menu('job-setup');
+      await seen('field-supervision').scrollIntoViewIfNeeded();
+      await seen('field-supervision').fill('17,333.33');
+      await seen('field-supervision').blur();
+      await seen('field-specs').fill('Kitchen walls: Sherwin Williams Alabaster SW 7008');
+      await seen('field-specs').blur();
+      await settle(300);
+      await shot('9b1-job-extras');
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('group-room-1').click();
+      await app.getByTestId('item-item-2').click();
+      await seen('item-details').click();
+      await seen('field-damage').scrollIntoViewIfNeeded();
+      await seen('field-damage').click();
+      await app.getByTestId('damage-sheet').waitFor();
+      await app.getByTestId('damage-company').click();
+      await app.getByRole('button', { name: /Volcano Stone/ }).last().click();
+      await settle(400);
+      await app.getByTestId('damage-note').fill('Scratched the wall moving the slab in.');
+      await app.getByTestId('damage-cost').fill('abc');
+      if (!(await app.getByTestId('damage-done').isDisabled())) throw new Error('A cost that is not a number can be saved');
+      await app.getByTestId('damage-cost').fill('$1,200');
+      await app.getByTestId('damage-hours').fill('10');
+      await app.getByTestId('damage-days').fill('2');
+      const total = await app.getByTestId('damage-total').textContent();
+      if (total !== '$3,800.00') throw new Error(`The back charge adds up to ${total}`);
+      await settle(400);
+      await shot('9b2-damage');
+      await app.getByTestId('damage-done').click();
+      await app.getByTestId('damage-sheet').waitFor({ state: 'detached' });
+      await seen('field-damage').getByText('$3,800.00').waitFor();
+      await seen('reason-missed').click();
+      await settle(300);
+      await shot('9b3-damage-on-item');
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('group-room-1').waitFor();
+      await menu('damages');
+      await app.getByText('$3,800.00 in all').waitFor();
+      await settle(400);
+      await shot('9b4-damages');
+      await app.getByTestId(/^back-charge-/).first().click();
+      await app.getByTestId('back-charge-sheet').getByTestId('doc-preview').getByText('Scratched the wall moving the slab in.').waitFor();
+      await settle(700);
+      await shot('9b5-back-charge');
+      await app.getByTestId('back-charge-done').click();
+      await app.getByTestId('back-charge-sheet').waitFor({ state: 'detached' });
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('group-room-1').waitFor();
+      await settle();
+    });
+    await step('New: Our Checks go on the list once in each location they belong in', async () => {
+      if ((await app.getByTestId('group-room-1').count()) === 0) await app.getByTestId('job-job-preview').click();
+      await menu('our-checks');
+      await app.getByTestId('check-row-control-line').waitFor();
+      await settle(300);
+      await shot('9c1-our-checks');
+      await app.getByTestId('check-stage').getByRole('tab', { name: 'Final' }).click();
+      await app.getByTestId('check-row-dishwasher').click();
+      await app.getByTestId('check-row-fixtures').click();
+      await settle(300);
+      await shot('9c2-final-checks');
+      await app.getByTestId('checks-add').click();
+      await app.getByRole('status').getByText(/^Added \d+ items?$/).waitFor();
+      await app.getByTestId('check-row-dishwasher').getByText('On the list').waitFor();
+      await settle(300);
+      await shot('9c3-checks-added');
+      await undo(/Added \d+ items?/);
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('group-room-1').waitFor();
+      await settle();
+    });
+    await step('New: one day for everything that waits on the same thing', async () => {
+      if ((await app.getByTestId('group-room-1').count()) === 0) await app.getByTestId('job-job-preview').click();
+      await app.getByRole('tab', { name: 'Waiting On' }).click();
+      await app.getByTestId(/^group-waiting:/).first().click();
+      await app.getByTestId('holdup-expected').fill('2027-01-11');
+      await app.getByRole('status').getByText(/expected by January.11/).waitFor();
+      await app.getByText(/Ready by January.11/).first().waitFor();
+      await settle(300);
+      await shot('9d1-expected-by');
+      await undo(/expected by January.11/);
+      await app.getByTestId('back').last().click();
+      await app.getByRole('tab', { name: 'Location' }).click();
+      await app.getByTestId('group-room-1').waitFor();
+      await settle();
+    });
+    await step("New: a company's record comes from what the app kept", async () => {
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('job-job-preview').waitFor();
+      await settle(400);
+      await app.getByTestId('account').last().click();
+      await app.getByTestId('companies').waitFor();
+      await settle(350);
+      await app.getByTestId('companies').click();
+      await settle(500);
+      await app.getByText('Volcano Stone').last().click();
+      await seen('record-score').scrollIntoViewIfNeeded();
+      await seen('record-damages').getByText('$3,800.00').waitFor();
+      await settle(300);
+      await shot('9e1-company-record');
+      await seen('back').click();
+      await settle(600);
+      await seen('back').click();
+      await settle(600);
+      await app.getByTestId('tab-jobs').last().click();
+      await seen('job-job-preview').waitFor();
+      await settle();
+    });
+    await step('New: every certain duplicate merges with one tap', async () => {
+      if ((await app.getByTestId('group-room-1').count()) === 0) await app.getByTestId('job-job-preview').click();
+      await app.getByTestId('group-room-1').waitFor();
+      // The same thing typed twice more, as three people walking at once would.
+      for (let k = 0; k < 3; k += 1) {
+        await app.getByTestId('group-room-1').click();
+        await app.getByTestId('new-item-row').click();
+        await app.getByTestId('field-title').last().fill('Reset thermostat cover');
+        await app.getByTestId('field-title').last().blur();
+        await app.getByTestId('pick-assigned').last().click();
+        await app.getByRole('button', { name: /SMS Carpentry/ }).last().click();
+        await settle(400);
+        await app.getByTestId('save').last().click();
+        await settle(600);
+        await app.getByTestId('back').last().click();
+        await app.getByTestId('group-room-1').waitFor();
+        await settle(300);
+      }
+      await app.getByTestId('open-duplicates').waitFor();
+      await settle(300);
+      await shot('9f1-duplicates-on-job');
+      await app.getByTestId('open-duplicates').click();
+      await app.getByTestId('dup-merge-all').waitFor();
+      await app.getByText('Certain', { exact: true }).first().waitFor();
+      await settle(300);
+      await shot('9f2-certain');
+      await app.getByTestId('dup-merge-all').click();
+      await app.getByRole('button', { name: /^Merge (All \d+|It)$/ }).click();
+      await app.getByText(/^Merged \d+ duplicates?\. Their photos and comments came along\.$/).waitFor();
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('group-room-1').waitFor();
+      if ((await app.getByTestId('open-duplicates').count()) !== 0) throw new Error('Certain duplicates are still there');
+      await settle();
     });
     await step('New: Find Duplicates: Claude picks out the same work written twice, Merge makes it one, and Not the Same puts a pair away', async () => {
       await menu('find-duplicates');
