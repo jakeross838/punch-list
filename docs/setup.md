@@ -134,9 +134,15 @@ The app shows Continue with Apple and Continue with Google on Sign In once the s
 Lists and invitations can go from the app's own address through Resend, answered to whoever sent them. Until it is set up, the app opens Mail as before.
 
 1. At resend.com, an account, and the sending domain checked (its DNS records added where the domain is kept). Ross Built's domain is kept at GoDaddy, and its mail comes in through a filter to Microsoft 365. Send from a subdomain (`mail.` the domain): Resend's three records then sit beside the domain's own without touching them, and the company's filter has no reason to take mail from its own name, arriving from outside, for a forgery.
-2. In Supabase, Edge Functions, Secrets: `RESEND_API_KEY` (the key from Resend), `EMAIL_FROM` (the address it goes from, for example `lists@` the domain), and `APP_LINK` (where to get the app, for the invitation: the App Store page, or for now TestFlight's public link). The From name is each company's own name.
+2. In Supabase, Edge Functions, Secrets: `RESEND_API_KEY` (the key from Resend), `EMAIL_FROM` (the address it goes from, for example `lists@` the domain). The From name is each company's own name. The invitation points at `punch-list.expo.app/start`, which says how to get going; where its Get the App button goes is `GET_THE_APP` when the pages are built (TestFlight's public link, later the App Store page), and without it the page says the app is not open to everyone yet.
 3. The `send-email` function deployed: live since 9 November (version 1), and version 2 since build 17, with the parts switched off, so a list's email no longer asks how long the work takes. Until the secrets above are there it answers that email is not set up, and the app opens Mail.
 4. The sign in codes can come from the same address: Supabase, Authentication, Emails, SMTP Settings, with Resend's SMTP details (`smtp.resend.com`, port 465, user `resend`, the key as the password).
+
+**Adding someone in one step (built 22 December 2026, not live yet).** Add Person takes an email, starts the name from it, and sends the instructions by itself: from the app's address once the steps above are done, otherwise from Mail, written and ready to send. What it waits for, in order:
+
+1. The steps above, 1 to 4. The sign in codes are the part that matters: Supabase's own sender is only for its own team.
+2. An outside tester group on TestFlight with a public link (`POST /v1/betaGroups`, then the build added and sent to Apple's beta review with the contact, a phone number and the notes in `app-store.md`). Apple's reviewer signs in with an emailed code, so this comes after 1.
+3. The pages built with `GET_THE_APP` set to that link, the `send-email` function, and a new build.
 
 A company sends at most 300 emails a day from the app (`EMAILS_A_DAY` changes it); each one is counted in `email_sends`.
 

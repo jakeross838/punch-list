@@ -59,20 +59,45 @@ function companyListEmail(input) {
   lines.push("", ...thanks(input.from, input.company));
   return { subject: `${place} Completion List`, body: lines.join("\n") };
 }
+var forHtml = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function inviteEmail(input) {
   const first = firstName(input.person.name);
   const at = input.company.trim() ? ` for ${input.company.trim()}` : "";
+  const hi = first ? `Hi ${first},` : "Hi,";
+  const what = `I set you up on ${input.app}${at}, the app we use for every job's list. It takes about two minutes to get going.`;
+  const steps = [
+    { title: "Get the app", text: "On your iPhone, open this page and tap Get the App:", link: true },
+    { title: "Sign in", text: `Open ${input.app} and sign in with ${input.person.email}. It emails you a six digit code. Type it in. There is no password.` },
+    { title: "Take your first photo", text: "Pick a job, tap the camera and take a photo of something that needs done." }
+  ];
+  const help = "No code after a few minutes? Look in your junk folder. Stuck on anything else? Reply to this email.";
+  const bye = thanks(input.from, input.company);
   const body = [
-    first ? `Hi ${first},` : "Hi,",
+    hi,
     "",
-    `I set you up on ${input.app}${at}, the app we use for every job's list. You can get it here:`,
-    input.link,
+    what,
     "",
-    `Once it is on your phone, sign in with ${input.person.email} and your jobs will be there.`,
+    ...steps.flatMap((s, i) => [`${i + 1}. ${s.title}`, s.text, ...s.link ? [input.link] : [], ""]),
+    help,
     "",
-    ...thanks(input.from, input.company)
+    ...bye
   ].join("\n");
-  return { subject: `You are set up on ${input.app}${at}`, body };
+  const para = (t) => `<p style="margin:0 0 16px">${forHtml(t)}</p>`;
+  const html = [
+    '<div style="max-width:520px;font:16px/1.5 -apple-system,Segoe UI,Arial,sans-serif;color:#1A2830">',
+    para(hi),
+    para(what),
+    ...steps.map(
+      (s, i) => [
+        `<p style="margin:0 0 4px;font-weight:600">${i + 1}. ${forHtml(s.title)}</p>`,
+        s.link ? `<p style="margin:0 0 20px">On your iPhone, tap this button.<br><a href="${forHtml(input.link)}" style="display:inline-block;margin-top:10px;padding:13px 22px;background:#1A2830;color:#F7F5EC;font-weight:600;text-decoration:none">Get the App</a></p>` : para(s.text)
+      ].join("")
+    ),
+    para(help),
+    `<p style="margin:0">${bye.map(forHtml).join("<br>")}</p>`,
+    "</div>"
+  ].join("");
+  return { subject: `You are set up on ${input.app}${at}`, body, html };
 }
 
 // packages/core/src/claude.ts

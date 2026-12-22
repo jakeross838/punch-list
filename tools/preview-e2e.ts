@@ -235,11 +235,14 @@ async function main(): Promise<void> {
   const shot = async (name: string) => tab.screenshot({ path: join(shots, `${name}.png`) });
   // E2E_ONLY=new walks only the steps for what is new, on fresh sample data: a quick check.
   // E2E_ONLY=latest walks only the last round's steps (the builder's own walk, 21 December 2026).
+  // E2E_ONLY=/words/ walks only the steps whose names match.
   const only = process.env.E2E_ONLY;
+  const named = only?.startsWith('/') ? new RegExp(only.slice(1, -1)) : null;
   const LATEST = /^New: (material|damage|Our Checks|one day for everything|a company's record|every certain|Claude marks|Claude is off)/;
   const step = async (name: string, fn: () => Promise<void>) => {
     if (only === 'new' && !name.startsWith('New: ') && name !== 'jobs list opens') return;
     if (only === 'latest' && !LATEST.test(name) && name !== 'jobs list opens') return;
+    if (named && !named.test(name) && name !== 'jobs list opens') return;
     await fn();
     steps.push(name);
   };
@@ -487,7 +490,7 @@ async function main(): Promise<void> {
       await app.locator('[data-testid="camera"]:visible').last().click();
       await app.getByTestId('shutter').waitFor();
       await app.getByText('Kitchen 109').last().waitFor();
-      await app.getByText('Each photo saves as an item. Claude fills it in.').waitFor();
+      await app.getByText('Each photo saves as an item. Claude marks it and fills it in.').waitFor();
       await settle(700);
       await shot('10-camera');
     });
@@ -1342,9 +1345,14 @@ async function main(): Promise<void> {
       await app.getByTestId('field-person-name').waitFor();
       await settle(600);
       await app.getByTestId('person-add').click();
-      await app.getByText('Give them a name.').waitFor();
-      await app.getByTestId('field-person-name').fill('Riley Carter');
+      await app.getByText('That email does not look right.').waitFor();
+      // An email is enough: the name comes out of it, and can be changed.
       await app.getByTestId('field-person-email').fill('Riley@RossBuilt.com ');
+      await app.getByTestId('field-person-email').blur();
+      if ((await app.getByTestId('field-person-name').inputValue()) !== 'Riley') throw new Error('The name did not come out of the email');
+      await app.getByTestId('field-person-name').fill('Riley Carter');
+      // The walk needs someone who sees only their own jobs.
+      await app.getByTestId('sees-assigned').click();
       await settle(300);
       await shot('54-add-person');
       await app.getByTestId('person-add').click();

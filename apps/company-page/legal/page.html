@@ -23,6 +23,11 @@ p,li{margin:0 0 10px}
 ul{padding-left:20px;margin:0 0 10px}
 a{color:var(--gulf)}
 .lead{font-size:17px}
+ol{list-style:none;margin:0;padding:0;counter-reset:step}
+ol>li{position:relative;counter-increment:step;padding:18px 0 14px 52px;border-top:1px solid var(--line)}
+ol>li::before{content:counter(step);position:absolute;left:0;top:18px;width:34px;height:34px;background:var(--deep);color:var(--sand);font:600 16px/34px "JetBrains Mono",ui-monospace,monospace;text-align:center}
+ol>li h2{margin:4px 0 8px}
+.button{display:inline-block;padding:14px 24px;background:var(--deep);color:var(--sand);font-weight:600;text-decoration:none}
 .foot{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--quiet)}
 .foot a{margin-right:16px}
 </style>

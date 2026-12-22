@@ -1,50 +1,57 @@
 // Adding someone at your company, and the invite that tells them how to sign in. Admins add people:
-// a name and the email they sign in with, Admin or Team, and whether they see every job or only the
-// jobs they are on. Nobody is ever deleted; switched off, they can no longer sign in.
+// an email is enough, and the instructions go to it by themselves: where to get the app, how to sign
+// in and what to do first. Their role and which jobs they see can be changed before or after. Nobody is ever deleted; switched off, they can no longer sign in.
 
-import { isAdmin, isEmail, ROLE_HINTS, ROLE_LABELS, ROLES, SEES_LABELS, seesEveryJob, type Person, type Role, type Sees } from '@punch/core';
+import { inviteEmail, isAdmin, isEmail, nameFromEmail, ROLE_HINTS, ROLE_LABELS, ROLES, SEES_LABELS, seesEveryJob, START_PAGE, type Person, type Role, type Sees } from '@punch/core';
 import { useRef, useState, type ComponentRef } from 'react';
 import { Share, type TextInput } from 'react-native';
 import { APP_NAME } from '@/constants/app';
 import { useData } from '@/data/api';
+import { composeEmail } from '@/export/compose';
 import { SheetScroll, haptic, ListRow, ListSection, ListTextField, Sheet, useFeedback } from '@/ui';
 
-/** The invite, sent by whoever added them: short, and how to get in. */
-export function inviteText(person: Pick<Person, 'name' | 'email'>, company: string): string {
-  const first = person.name.trim().split(/\s+/)[0] ?? person.name;
-  const at = company.trim() ? ` for ${company.trim()}` : '';
-  return `Hi ${first}, I set you up on ${APP_NAME}${at}, the app we use for every job's list. Once it is on your phone, sign in with ${person.email} and your jobs will be there.`;
-}
-
 /**
- * Opens the share sheet with the invite; where sharing is not offered, says the invite instead.
- * Once the app sends email itself, an admin can send it from the app's own address instead.
+ * Sends someone everything they need to get going: where to get the app, the email to sign in with
+ * and what to do first. From the app's own address when that is set up; otherwise Mail opens with it
+ * written to them, and the share sheet where there is no Mail. `straight` sends it without asking
+ * how, for someone just added.
  */
 export function useInvite() {
   const feedback = useFeedback();
   const data = useData();
   const company = data.useOrg().name;
-  const admin = isAdmin(data.useMe());
+  const me = data.useMe();
+  const admin = isAdmin(me);
+  const words = (person: Pick<Person, 'name' | 'email'>) => inviteEmail({ person, from: me, company, app: APP_NAME, link: START_PAGE });
   const share = async (person: Pick<Person, 'name' | 'email'>) => {
-    const message = inviteText(person, company);
     try {
-      await Share.share({ message });
+      await Share.share({ message: words(person).body });
     } catch {
-      feedback.toast({ message });
+      feedback.toast({ message: `Tell ${person.name} to open ${START_PAGE} and sign in with ${person.email}.` });
     }
+  };
+  const mail = async (person: Pick<Person, 'name' | 'email'>) => {
+    const { subject, body } = words(person);
+    const went = await composeEmail({ to: [person.email], subject, body, files: [] }).catch(() => 'unavailable' as const);
+    if (went === 'unavailable') return share(person);
+    if (went === 'sent') feedback.toast({ message: `Instructions sent to ${person.email}` });
   };
   const email = async (person: Pick<Person, 'id' | 'name' | 'email'>) => {
     try {
       await data.emailInvite(person.id);
       haptic.success();
-      feedback.toast({ message: `Invite sent to ${person.email}` });
+      feedback.toast({ message: `Instructions sent to ${person.email}` });
     } catch (e) {
       haptic.warning();
-      feedback.toast({ message: e instanceof Error ? e.message : 'The invite did not go. Check the signal and try again.' });
+      feedback.toast({
+        message: e instanceof Error ? e.message : 'The instructions did not go. Check the signal and try again.',
+        action: { label: 'Send It Myself', onPress: () => void mail(person) },
+      });
     }
   };
-  return async (person: Pick<Person, 'id' | 'name' | 'email'>) => {
-    if (!admin || !(await data.emailReady())) return share(person);
+  return async (person: Pick<Person, 'id' | 'name' | 'email'>, straight = false) => {
+    if (!admin || !(await data.emailReady())) return mail(person);
+    if (straight) return email(person);
     feedback.actionSheet({
       title: `Invite ${person.name}`,
       actions: [
@@ -103,12 +110,12 @@ export function AddPersonSheet({ visible, onClose, onAdded }: { visible: boolean
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState<Role>('team');
-  const [sees, setSees] = useState<Sees>('assigned');
+  const [sees, setSees] = useState<Sees>('all');
   const [tried, setTried] = useState(false);
-  const missingName = tried && name.trim() === '';
+  const missingName = tried && name.trim() === '' && nameFromEmail(email) === '';
   const badEmail = tried && !isEmail(email);
-  const dirty = name !== '' || email !== '' || phone !== '' || role !== 'team' || sees !== 'assigned';
-  const emailField = useRef<ComponentRef<typeof TextInput>>(null);
+  const dirty = name !== '' || email !== '' || phone !== '' || role !== 'team' || sees !== 'all';
+  const nameField = useRef<ComponentRef<typeof TextInput>>(null);
   const phoneField = useRef<ComponentRef<typeof TextInput>>(null);
 
   /** Cancel, or Discard Changes: the next Add Person starts empty. */
@@ -122,24 +129,28 @@ export function AddPersonSheet({ visible, onClose, onAdded }: { visible: boolean
     setEmail('');
     setPhone('');
     setRole('team');
-    setSees('assigned');
+    setSees('all');
     setTried(false);
   }
 
   async function add() {
     setTried(true);
-    if (name.trim() === '' || !isEmail(email)) {
+    // The name out of the email, when none was typed.
+    const called = name.trim() || nameFromEmail(email);
+    if (called === '' || !isEmail(email)) {
       haptic.warning();
       return;
     }
     try {
-      const id = await data.addPerson({ name, email, phone: phone.trim() || null, role, sees });
+      const id = await data.addPerson({ name: called, email, phone: phone.trim() || null, role, sees });
       haptic.success();
-      const person = { id, name: name.trim(), email: email.trim().toLowerCase() };
-      feedback.toast({ message: `Added ${person.name}. They sign in with ${person.email}.`, action: { label: 'Invite', onPress: () => void invite(person) } });
+      const person = { id, name: called, email: email.trim().toLowerCase() };
+      feedback.toast({ message: `Added ${person.name}. They sign in with ${person.email}.` });
       reset();
       onAdded?.(id);
       onClose();
+      // Everything they need goes to them now, once the sheet is away.
+      setTimeout(() => void invite(person, true), 600);
     } catch (e) {
       haptic.warning();
       feedback.toast({ message: e instanceof Error ? e.message : 'That did not save. Try again.' });
@@ -159,37 +170,40 @@ export function AddPersonSheet({ visible, onClose, onAdded }: { visible: boolean
     >
       <SheetScroll contentContainerStyle={{ paddingTop: 12, paddingBottom: 40 }}>
         <ListSection
-          footer={missingName ? 'Give them a name.' : badEmail ? 'That email does not look right.' : 'They sign in with this email. Nothing else to set up.'}
+          footer={badEmail ? 'That email does not look right.' : missingName ? 'Give them a name.' : 'Tap Add and the instructions go to them: how to get the app, sign in and start.'}
           footerTone={missingName || badEmail ? 'danger' : 'default'}
         >
           <ListTextField
-            placeholder="Name"
-            value={name}
-            onChangeText={setName}
-            autoCapitalize="words"
-            autoCorrect={false}
-            autoFocus
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => emailField.current?.focus()}
-            invalid={missingName}
-            accessibilityLabel="Name"
-            testID="field-person-name"
-          />
-          <ListTextField
-            ref={emailField}
             placeholder="Email"
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
             keyboardType="email-address"
             autoCorrect={false}
+            autoFocus
+            onBlur={() => {
+              if (name.trim() === '') setName(nameFromEmail(email));
+            }}
             returnKeyType="next"
             submitBehavior="submit"
-            onSubmitEditing={() => phoneField.current?.focus()}
+            onSubmitEditing={() => nameField.current?.focus()}
             invalid={badEmail}
             accessibilityLabel="Email"
             testID="field-person-email"
+          />
+          <ListTextField
+            ref={nameField}
+            placeholder="Name"
+            value={name}
+            onChangeText={setName}
+            autoCapitalize="words"
+            autoCorrect={false}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => phoneField.current?.focus()}
+            invalid={missingName}
+            accessibilityLabel="Name"
+            testID="field-person-name"
           />
           <ListTextField ref={phoneField} placeholder="Phone (Optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" accessibilityLabel="Phone" testID="field-person-phone" />
         </ListSection>

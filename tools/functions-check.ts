@@ -463,7 +463,6 @@ async function withFunction(name: string, done: () => Promise<void>): Promise<vo
       STRIPE_SECRET_KEY: 'sk_test_key',
       STRIPE_WEBHOOK_SECRET: 'whsec_test',
       STRIPE_PRICE_ID: 'price_1',
-      APP_LINK: 'https://apps.apple.com/app/punch-list',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -939,7 +938,9 @@ async function checkEmail() {
     invite.status === 200 &&
       JSON.stringify(invited.to) === '["riley@rossbuilt.com"]' &&
       String(invited.subject) === 'You are set up on Punch List for Ross "The Best" Built' &&
-      String(invited.text).includes('https://apps.apple.com/app/punch-list') &&
+      String(invited.text).includes('https://punch-list.expo.app/start') &&
+      String(invited.html).includes('href="https://punch-list.expo.app/start"') &&
+      String(invited.html).includes('Ross &quot;The Best&quot; Built') &&
       String(invited.text).includes('sign in with riley@rossbuilt.com'),
     `${invite.text} ${String(invited.subject)} ${String(invited.text)}`,
   );

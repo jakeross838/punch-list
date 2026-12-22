@@ -22,6 +22,12 @@ const dir = join(root, 'apps', 'company-page');
 const PROJECT_URL = 'https://ulwewwyhestgxpxdiwme.supabase.co';
 const functionUrl = process.env.COMPANY_PAGE_FUNCTION || `${PROJECT_URL}/functions/v1/company-page`;
 
+/**
+ * Where the iPhone app is: TestFlight's public link, then the App Store page once it is there. Start
+ * is the one place it is said, so an invitation sent today still works when it moves.
+ */
+const GET_THE_APP = process.env.GET_THE_APP || '';
+
 /** One page: the shared look in index.html, with the script for it inside. */
 async function pageFor(entry, title) {
   const result = await build({
@@ -90,8 +96,12 @@ if (officeKey) {
 } else console.warn('No EXPO_PUBLIC_SUPABASE_ANON_KEY in apps/mobile/.env: the console and the account page are left out');
 // The plain pages: the shared look around each one's words.
 const plain = readFileSync(join(dir, 'legal', 'page.html'), 'utf8');
-for (const [path, title] of [['privacy', 'Privacy Policy'], ['terms', 'Terms of Use'], ['support', 'Support']]) {
-  const body = readFileSync(join(dir, 'legal', `${path}.html`), 'utf8');
+for (const [path, title] of [['privacy', 'Privacy Policy'], ['terms', 'Terms of Use'], ['support', 'Support'], ['start', 'Get Started']]) {
+  const body = readFileSync(join(dir, 'legal', `${path}.html`), 'utf8').replace('<!--GET-->', () =>
+    GET_THE_APP
+      ? `<p><a class="button" href="${GET_THE_APP}">Get the App</a></p>`
+      : '<p><b>The app is not open to everyone yet.</b> Reply to your invitation and whoever sent it will get you in.</p>',
+  );
   put(path, plain.replace('<!--TITLE-->', title).replace('<!--BODY-->', () => body));
 }
 console.log(

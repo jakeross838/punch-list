@@ -72,6 +72,17 @@ export const tidyEmail = (email: string): string => email.trim().toLowerCase();
 /** Whether an email looks like one. */
 export const isEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tidyEmail(email));
 
+/** A name to start from, out of an email: bob@ is Bob, bob.mozine@ is Bob Mozine. Empty when it holds no name. */
+export function nameFromEmail(email: string): string {
+  if (!isEmail(email)) return '';
+  const before = (tidyEmail(email).split('@')[0] ?? '').replace(/\+.*$/, '');
+  return before
+    .split(/[^\p{L}]+/u)
+    .filter(Boolean)
+    .map((w) => w[0]!.toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 /** People in the order lists show them: active first, then by name. */
 export function peopleInOrder<T extends Pick<Person, 'name' | 'active'>>(people: T[]): T[] {
   return [...people].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));

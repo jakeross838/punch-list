@@ -1,11 +1,11 @@
 // Email from the app's own address, through Resend: a company's list to its people with the PDF,
-// and an invitation to someone just added under People. The words are made here by the core, from
+// and an invitation, with every step to get going, to someone just added under People. The words are made here by the core, from
 // what the database says (who gets the company's lists, the job, the person invited, who is
 // sending), so nothing else can be sent from the address, and replies go to whoever sent it. Each
 // email is counted, and a company sends at most EMAILS_A_DAY a day from the app.
 //
 //   supabase secrets set RESEND_API_KEY=... EMAIL_FROM=lists@yourdomain
-//   (and APP_LINK, where to get the app, for the invitation; PAGES_URL when the pages move)
+//   (PAGES_URL when the pages move)
 //   supabase functions deploy send-email
 //
 // { check: true } answers whether email is set up. tools/build-functions.mjs writes core.js and
@@ -29,6 +29,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 interface Email {
   subject: string;
   body: string;
+  html?: string;
 }
 const listEmail = companyListEmail as (input: unknown) => Email;
 const invitation = inviteEmail as (input: unknown) => Email;
@@ -90,7 +91,7 @@ Deno.serve(async (req: Request) => {
     const { data: person } = await caller.from('people').select('name, email, active').eq('id', personId).maybeSingle();
     if (!person || !person.active) return reply({ error: 'That person is not switched on at your company' }, 404);
     to = [String(person.email)];
-    email = invitation({ person, from: me, company, app: APP, link: Deno.env.get('APP_LINK') || `${PAGES}/support/` });
+    email = invitation({ person, from: me, company, app: APP, link: `${PAGES}/start` });
   } else {
     return reply({ error: 'Say what to send: a list, or an invitation' }, 400);
   }
@@ -114,6 +115,7 @@ Deno.serve(async (req: Request) => {
       reply_to: String(me.email),
       subject: email.subject,
       text: email.body,
+      ...(email.html ? { html: email.html } : {}),
       ...(attachments.length > 0 ? { attachments } : {}),
     }),
   }).catch(() => null);

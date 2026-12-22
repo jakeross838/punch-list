@@ -315,7 +315,7 @@ var HELP = [
     id: "people",
     topic: "Your Company",
     question: "How do I add my people?",
-    answer: "In Me, open People and tap Add Person with their name and email. They sign in with that email. Their role says what they can change, and Sees says whether they see every job or only the jobs they are on. Put them on a job's team in Job Setup."
+    answer: "In Me, open People and tap Add Person, then type their email. The instructions go to them: how to get the app, sign in and start. They sign in with that email. Their role says what they can change, and Sees says whether they see every job or only the jobs they are on. Put them on a job's team in Job Setup."
   },
   {
     id: "roles",

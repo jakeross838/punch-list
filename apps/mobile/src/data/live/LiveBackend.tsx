@@ -214,6 +214,8 @@ const liveApi: DataApi = makeApi(keeper, {
   emailReady: emailReadyOnServer,
   emailList: ({ jobId, companyId, ready, pdf, filename }) => emailOnServer({ kind: 'list', jobId, companyId, ready, pdf, filename }),
   async emailInvite(personId) {
+    // Someone just added has to be on the server before it can write to them.
+    for (let i = 0; i < 40 && (await db.getUploadQueueStats()).count > 0; i++) await new Promise((r) => setTimeout(r, 500));
     await emailOnServer({ kind: 'invite', personId });
   },
   async signInWith(way) {
