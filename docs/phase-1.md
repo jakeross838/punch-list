@@ -585,3 +585,5 @@ The item by item list for Rounds 3 to 5 was lost when the build session ran long
 11. **Big jobs stay fast:** a thousand items, three thousand photos and a week offline.
 12. **App Store ready:** the listing, screenshots, privacy details, and the terms and privacy pages.
 
+
+**Live on 22 December 2026, late morning,** once Jake said to go live: `ai` version 10, `send-email` version 6, the pages with Get Started, and build 23 on TestFlight, all from f202b2a. Checked after: every page answers, a stranger is turned away from both functions, Apple shows the build valid and in testing. Sending the instructions is held (`start/open.json` says not open) until the email sender and TestFlight's public link are there (`setup.md`, Email from the app).
