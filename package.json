@@ -12,6 +12,8 @@
     "build:extension": "node apps/extension/build.mjs",
     "test:extension": "node apps/extension/build.mjs && tsx tools/extension-e2e.ts",
     "phase0": "tsx tools/phase0.ts",
+    "test:ai-limits": "bash tools/ai-limits-check.sh",
+    "test:console": "npx tsx tools/console-e2e.ts",
     "test:db": "bash tools/db-test.sh",
     "test:import": "bash tools/import-test.sh",
     "test:live-writes": "tsx --tsconfig tools/live-writes.tsconfig.json tools/live-writes-db.ts",

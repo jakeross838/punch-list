@@ -2226,7 +2226,7 @@ begin
   end if;
   if public.alone_in_company() then raise exception 'FAIL: Pat is not alone at the company'; end if;
   -- Claude: the usual allowance, nothing used, and nothing of Ross Built's seen or merged.
-  if public.ai_allowance() ->> 'org' <> mine or (public.ai_allowance() ->> 'limit_cents')::numeric <> 2500
+  if public.ai_allowance() ->> 'org' <> mine or (public.ai_allowance() ->> 'limit_cents')::numeric <> 1000
      or (public.ai_allowance() ->> 'used_cents')::numeric <> 0 or exists (select 1 from public.ai_usage) then
     raise exception 'FAIL: the new company''s allowance for Claude is not the usual one: %', public.ai_allowance();
   end if;
@@ -2711,6 +2711,226 @@ reset role;
 do $$
 begin
   if exists (select 1 from public.orgs where id = current_setting('test.harbor')) then raise exception 'FAIL: the company whose trial ended is still there'; end if;
+end $$;
+
+-- ---------- ready to sell: what Claude may do and spend, the console, and billing ----------
+
+insert into public.platform_admins (email) values ('owner@app.example');
+insert into auth.users (id, email) values ('44444444-4444-4444-8444-444444444444', 'ada@guard.example'), ('55555555-5555-4555-8555-555555555555', 'owner@app.example') on conflict do nothing;
+set role authenticated;
+set request.jwt.claims = '{"email":"ada@guard.example","sub":"44444444-4444-4444-8444-444444444444"}';
+select set_config('test.guard', public.start_company('Guard Homes', 'Ada Guard'), false);
+do $$
+declare
+  mine text := current_setting('test.guard');
+  a jsonb := public.ai_allowance();
+  t text;
+begin
+  if (a ->> 'agreed')::boolean or a ->> 'off' is not null then raise exception 'FAIL: a new person has agreed to Claude already: %', a; end if;
+  -- Nothing behind the console or the limits is anyone's to read or call from the app.
+  foreach t in array array['platform_admins', 'platform_settings', 'platform_log', 'platform_problems', 'org_accounts', 'ai_consents', 'ai_holds'] loop
+    begin
+      execute format('select 1 from public.%I', t);
+      raise exception 'FAIL: the app can read %', t;
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
+  foreach t in array array[
+    'select public.console_overview()', 'select public.console_companies()', 'select public.console_history()',
+    format('select public.console_company(%L)', mine), format('select public.console_set_company(%L, ''{"plan":"paid"}'')', mine),
+    'select public.console_set_settings(''{"ai_on":false}'')',
+    format('select public.ai_begin(%L, null, ''fill-in'', 1)', mine), 'select public.ai_end(gen_random_uuid(), null, 0, 0, 0)',
+    format('select public.billing_apply(%L, ''c'', ''s'', ''active'', now())', mine), 'select public.ai_limit_of(''ross_built'')', 'select public.console_only()'
+  ] loop
+    begin
+      execute t;
+      raise exception 'FAIL: a customer ran %', t;
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
+  begin
+    update public.orgs set paused = true where id = mine;
+    raise exception 'FAIL: a customer changed whether their company is paused';
+  exception when insufficient_privilege then null;
+  end;
+  if public.is_platform_admin() then raise exception 'FAIL: a customer is one of the app''s admins'; end if;
+  if (public.my_billing() ->> 'plan') <> 'trial' or public.my_billing() ->> 'org' <> mine then raise exception 'FAIL: an admin does not see where their own plan stands'; end if;
+end $$;
+reset role;
+
+-- Asking needs the person's yes, then holds what it could cost, and never runs past the allowance.
+set role service_role;
+do $$
+declare
+  mine text := current_setting('test.guard');
+  me uuid := (select id from public.people where email = 'ada@guard.example');
+  r jsonb;
+  h uuid;
+begin
+  r := public.ai_begin(mine, me, 'fill-in', 5);
+  if (r ->> 'ok')::boolean or r ->> 'why' <> 'consent' then raise exception 'FAIL: Claude was asked before the person agreed: %', r; end if;
+  r := public.ai_begin(mine, null, 'translate', 5);
+  if (r ->> 'ok')::boolean then raise exception 'FAIL: a page asked Claude before an admin agreed'; end if;
+  insert into public.ai_consents (person_id, org, version) values (me, mine, 99);
+  r := public.ai_begin(mine, me, 'fill-in', 5);
+  if r ->> 'why' <> 'consent' then raise exception 'FAIL: agreeing to other words counted'; end if;
+  delete from public.ai_consents where person_id = me;
+end $$;
+reset role;
+set role authenticated;
+set request.jwt.claims = '{"email":"ada@guard.example","sub":"44444444-4444-4444-8444-444444444444"}';
+select public.ai_agree(true);
+reset role;
+set role service_role;
+do $$
+declare
+  mine text := current_setting('test.guard');
+  me uuid := (select id from public.people where email = 'ada@guard.example');
+  r jsonb;
+  h uuid;
+begin
+  -- A 10 dollar allowance and questions that could cost 4 dollars: the third holds the last of it, the fourth waits.
+  r := public.ai_begin(mine, me, 'fill-in', 400);
+  if not (r ->> 'ok')::boolean then raise exception 'FAIL: Claude is not asked once they agreed: %', r; end if;
+  h := (r ->> 'hold')::uuid;
+  perform public.ai_begin(mine, me, 'fill-in', 400);
+  if not (public.ai_begin(mine, me, 'fill-in', 400) ->> 'ok')::boolean then raise exception 'FAIL: the last of the allowance was not used'; end if;
+  r := public.ai_begin(mine, me, 'fill-in', 400);
+  if r ->> 'why' <> 'used_up' then raise exception 'FAIL: questions at once ran past the allowance: %', r; end if;
+  -- One answered for a cent lets go of its hold, and is counted once however often it is said.
+  perform public.ai_end(h, 'claude-sonnet-5-6', 1200, 300, 1);
+  perform public.ai_end(h, 'claude-sonnet-5-6', 1200, 300, 1);
+  if (select sum(cost_cents) from public.ai_usage where org = mine) <> 1 then raise exception 'FAIL: an answer was not counted once'; end if;
+  if not (public.ai_begin(mine, me, 'fill-in', 1) ->> 'ok')::boolean then raise exception 'FAIL: the hold was not let go'; end if;
+  -- The other company's allowance is its own.
+  if (public.org_ai_allowance('ross_built') ->> 'used_cents')::numeric = (public.org_ai_allowance(mine) ->> 'used_cents')::numeric then raise exception 'FAIL: one company''s use shows on another''s'; end if;
+  delete from public.ai_holds where org = mine;
+end $$;
+reset role;
+-- So many in a minute, the off switch, the app's own cap, a pause, and the company's own switch.
+do $$
+declare
+  mine text := current_setting('test.guard');
+  me uuid := (select id from public.people where email = 'ada@guard.example');
+  r jsonb;
+begin
+  update public.platform_settings set person_per_minute = 2;
+  perform public.ai_begin(mine, me, 'find', 0);
+  r := public.ai_begin(mine, me, 'find', 0);
+  if r ->> 'why' <> 'busy' then raise exception 'FAIL: one person asked as fast as they liked: %', r; end if;
+  update public.platform_settings set person_per_minute = 40, ai_on = false;
+  if public.ai_begin(mine, me, 'find', 0) ->> 'why' <> 'off' then raise exception 'FAIL: the off switch did not stop Claude'; end if;
+  update public.platform_settings set ai_on = true, ai_month_cents = 1;
+  if public.ai_begin(mine, me, 'find', 0) ->> 'why' <> 'app_used_up' then raise exception 'FAIL: the app''s own cap did not stop Claude'; end if;
+  update public.platform_settings set ai_month_cents = 50000;
+  update public.orgs set ai_on = false where id = mine;
+  if public.ai_begin(mine, me, 'find', 0) ->> 'why' <> 'company' then raise exception 'FAIL: an admin could not turn Claude off'; end if;
+  update public.orgs set ai_on = true, paused = true where id = mine;
+  if public.ai_begin(mine, me, 'find', 0) ->> 'why' <> 'paused' then raise exception 'FAIL: a paused company asked Claude'; end if;
+  if (select count(*) from public.platform_problems where org = mine and kind = 'claude_used_up') <> 1 then raise exception 'FAIL: a limit reached is not said once'; end if;
+end $$;
+set role authenticated;
+set request.jwt.claims = '{"email":"ada@guard.example","sub":"44444444-4444-4444-8444-444444444444"}';
+do $$
+begin
+  insert into public.jobs (name, address) values ('Paused House', '1 Quay');
+  raise exception 'FAIL: a paused company made a job';
+exception when insufficient_privilege then
+  if sqlerrm not like '%account is paused%' then raise exception 'FAIL: being paused is not said: %', sqlerrm; end if;
+end $$;
+reset role;
+
+-- The console: sees every company's numbers, changes a plan, and every change is written down for good.
+set role authenticated;
+set request.jwt.claims = '{"email":"owner@app.example","sub":"55555555-5555-4555-8555-555555555555"}';
+do $$
+declare
+  mine text := current_setting('test.guard');
+  c jsonb;
+begin
+  if (public.console_overview() ->> 'companies')::int < 2 then raise exception 'FAIL: the console does not count the companies'; end if;
+  if jsonb_array_length(public.console_overview() -> 'days') <> 30 then raise exception 'FAIL: the console does not show 30 days'; end if;
+  perform public.console_set_company(mine, '{"paused":false,"plan":"paid","ai_cents":300,"note":"Pays yearly"}');
+  select x into c from jsonb_array_elements(public.console_companies()) x where x ->> 'id' = mine;
+  if c ->> 'plan' <> 'paid' or (c ->> 'paused')::boolean or (c ->> 'ai_limit')::int <> 300 or c ->> 'note' <> 'Pays yearly' then raise exception 'FAIL: the console''s changes did not take: %', c; end if;
+  if (public.console_history() -> 'log' -> 0 -> 'detail' -> 'was' ->> 'plan') <> 'trial' then raise exception 'FAIL: what it was before is not written down: %', public.console_history() -> 'log' -> 0; end if;
+  if public.console_company(mine) -> 'people' -> 0 ->> 'email' <> 'ada@guard.example' then raise exception 'FAIL: the console does not show who to help'; end if;
+  begin
+    perform public.console_set_company(mine, '{"name":"Hacked"}');
+    raise exception 'FAIL: the console changed something it has no business with';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.console_set_settings('{"ai_month_cents":"lots"}');
+    raise exception 'FAIL: a cap that is not a number was taken';
+  exception when check_violation then null;
+  end;
+  perform public.console_set_settings('{"trial_days":14,"signups_on":false}');
+  if (public.console_overview() -> 'settings' ->> 'trial_days')::int <> 14 then raise exception 'FAIL: the settings did not change'; end if;
+  -- Numbers only: the app's admin is at no company, and sees no job, item or photo.
+  if exists (select 1 from public.jobs) or exists (select 1 from public.items) or exists (select 1 from public.photos) or exists (select 1 from public.comments) then
+    raise exception 'FAIL: the app''s admin reads the companies'' own work';
+  end if;
+  begin
+    perform public.start_company('Late Homes', 'Late');
+    raise exception 'FAIL: a company started while new ones are switched off';
+  exception when insufficient_privilege then null;
+  end;
+  perform public.console_set_settings('{"signups_on":true,"trial_days":30}');
+end $$;
+reset role;
+do $$
+begin
+  update public.platform_log set admin_email = 'x@y.z';
+  raise exception 'FAIL: the log was changed';
+exception when restrict_violation then null;
+end $$;
+
+-- Stripe: a plan starts, stays while a card is tried again, and ends where a free trial does.
+set role service_role;
+do $$
+declare
+  mine text := current_setting('test.guard');
+  state text;
+begin
+  perform public.billing_apply(mine, 'cus_1', 'sub_1', 'canceled', now());
+  select plan into state from public.orgs where id = mine;
+  if state <> 'trial' or (select trial_ends > now() from public.orgs where id = mine) then raise exception 'FAIL: a plan that ended still goes: %', state; end if;
+  perform public.billing_apply(mine, 'cus_1', 'sub_2', 'active', now() + interval '1 month');
+  if (select plan from public.orgs where id = mine) <> 'paid' then raise exception 'FAIL: paying did not start the plan'; end if;
+  -- The old one ending late does not end the new one; a late payment does not either.
+  perform public.billing_apply(mine, 'cus_1', 'sub_1', 'canceled', now());
+  perform public.billing_apply(mine, 'cus_1', 'sub_2', 'past_due', now());
+  if (select plan from public.orgs where id = mine) <> 'paid' then raise exception 'FAIL: the plan ended while the card is tried again'; end if;
+  if not public.billing_apply('ross_built', 'cus_9', 'sub_9', 'canceled', now()) or (select plan from public.orgs where id = 'ross_built') <> 'free' then raise exception 'FAIL: a free company lost its plan'; end if;
+  delete from public.org_accounts where org = 'ross_built';
+  if public.billing_apply('nobody', 'c', 's', 'active', now()) then raise exception 'FAIL: a plan for no company was taken'; end if;
+end $$;
+reset role;
+
+-- What Claude filled in stays with the item, and never reaches a company's page.
+set role authenticated;
+set request.jwt.claims = '{"email":"ada@guard.example","sub":"44444444-4444-4444-8444-444444444444"}';
+do $$
+declare
+  j uuid;
+begin
+  insert into public.jobs (name, address) values ('Guard House', '1 Quay') returning id into j;
+  insert into public.items (job_id, title, ready, unfinished, source, filled) values (j, 'Touch up paint', true, true, 'walk', '{"title":"Touch up paint","company":null,"sure":true,"marked":true}');
+  begin
+    update public.items set filled = '["not","an","object"]' where job_id = j;
+    raise exception 'FAIL: anything at all was kept as what Claude filled in';
+  exception when check_violation then null;
+  end;
+  perform public.ai_agree(false);
+  if (public.ai_allowance() ->> 'agreed')::boolean then raise exception 'FAIL: taking back the yes did not take'; end if;
+  perform public.delete_my_account();
+end $$;
+reset role;
+do $$
+begin
+  if exists (select 1 from public.org_accounts where org = current_setting('test.guard')) then raise exception 'FAIL: the company''s billing stayed after it was deleted'; end if;
+  if not exists (select 1 from public.platform_problems where kind = 'deleted_with_plan' and org = current_setting('test.guard')) then raise exception 'FAIL: nobody is told a deleted company still pays'; end if;
 end $$;
 
 select 'All database checks passed' as result;

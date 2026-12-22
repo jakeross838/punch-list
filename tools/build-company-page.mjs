@@ -4,11 +4,16 @@
 // Policy, the Terms of Use and Support go beside them (dist/privacy, dist/terms, dist/support), for
 // the App Store and the app's Me screen.
 //
+// The console (dist/console), where the app's owner runs it, and the account page (dist/account),
+// where a company pays, sign in with the project's public key from apps/mobile/.env, the same one the
+// phones carry; without it they are left out. Each runs only its own script and talks only to the project.
+//
 //   node tools/build-company-page.mjs            (the live project)
 //   COMPANY_PAGE_FUNCTION=http://localhost:9999/fn node tools/build-company-page.mjs   (a test one)
 
+import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,6 +41,8 @@ async function pageFor(entry, title) {
 }
 
 const out = join(dir, 'dist');
+// From nothing each time: a page made for a check, talking to this computer, never goes out with a release.
+rmSync(out, { recursive: true, force: true });
 const put = (path, html) => {
   mkdirSync(join(out, path), { recursive: true });
   writeFileSync(join(out, path, 'index.html'), html);
@@ -51,6 +58,36 @@ put('tv', station);
 // The owner's page: /o#token.
 const owner = await pageFor('owner.ts', 'Your House');
 put('o', owner);
+// The console and the account page.
+const env = Object.fromEntries(
+  (existsSync(join(root, 'apps/mobile/.env')) ? readFileSync(join(root, 'apps/mobile/.env'), 'utf8') : '')
+    .split('\n')
+    .flatMap((l) => (/^[A-Z_]+=/.test(l) ? [[l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim().replace(/^["']|["']$/g, '')]] : [])),
+);
+const officeUrl = process.env.OFFICE_URL || PROJECT_URL;
+const officeKey = process.env.OFFICE_KEY || env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
+async function officePage(entry, title) {
+  const made = await build({
+    entryPoints: [join(dir, 'src', entry)],
+    bundle: true,
+    write: false,
+    minify: true,
+    format: 'iife',
+    target: ['safari15', 'chrome100'],
+    define: { SUPABASE_URL: JSON.stringify(officeUrl), SUPABASE_KEY: JSON.stringify(officeKey) },
+    legalComments: 'none',
+  });
+  const script = made.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+  const only = `default-src 'none'; script-src 'sha256-${createHash('sha256').update(script).digest('base64')}'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src ${officeUrl}; base-uri 'none'; form-action 'none'`;
+  return readFileSync(join(dir, 'office.html'), 'utf8')
+    .replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${only}">`)
+    .replace('<!--TITLE-->', title)
+    .replace('<!--SCRIPT-->', () => `<script>${script}</script>`);
+}
+if (officeKey) {
+  put('console', await officePage('console.ts', 'Console · Punch List'));
+  put('account', await officePage('account.ts', 'Your Account · Punch List'));
+} else console.warn('No EXPO_PUBLIC_SUPABASE_ANON_KEY in apps/mobile/.env: the console and the account page are left out');
 // The plain pages: the shared look around each one's words.
 const plain = readFileSync(join(dir, 'legal', 'page.html'), 'utf8');
 for (const [path, title] of [['privacy', 'Privacy Policy'], ['terms', 'Terms of Use'], ['support', 'Support']]) {

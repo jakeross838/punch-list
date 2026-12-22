@@ -58,6 +58,8 @@ Deno.serve(async (req: Request) => {
 
   const { data: me } = await caller.from('people').select('name, email, role').eq('id', who.personId).maybeSingle();
   if (!me || me.role === 'view_only') return reply({ error: 'View Only can look and comment, not send' }, 403);
+  // A paused company, or one whose trial is over, sends nothing from the app's address.
+  if (!who.canChange) return reply({ error: 'Your company needs a plan to send from the app' }, 403);
   const { data: org } = await caller.from('orgs').select('name').eq('id', who.org).maybeSingle();
   const company = String(org?.name ?? '');
 

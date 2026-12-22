@@ -4,11 +4,15 @@
 // company, and keeping the phone's connection open while Claude works. The Claude key stays here,
 // as a function secret.
 //
+// Every question goes through askClaude, whichever function asks it, and there through the
+// database's ai_begin: the person has agreed, Claude is on for the company and the whole app, and
+// what the answer could cost still fits. So no function can ask around the limits.
+//
 // tools/build-functions.mjs copies this file into each function's folder as claude.ts, next to the
 // core.js it writes there (a function cannot reach other folders once it is deployed).
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { costCents } from './core.js';
+import { CLAUDE_RULES, costCents, mostCents, THINKING_ROOM } from './core.js';
 
 /** Where Claude is asked: set otherwise only to check a function with a stand-in. */
 const CLAUDE = Deno.env.get('ANTHROPIC_BASE_URL') ?? 'https://api.anthropic.com';
@@ -24,6 +28,20 @@ export const claudeKey = () => Deno.env.get('ANTHROPIC_API_KEY') ?? '';
 export const NOT_SIGNED_IN = 'Sign in to your company to use this';
 export const USED_UP = "Your company has used this month's allowance for Claude. It starts again on the first of the month";
 export const NO_ANSWER = 'Claude did not answer. Try again in a minute';
+
+/** Why Claude may not be asked now, as the database says it, in words for the person. */
+export type Why = 'off' | 'paused' | 'ended' | 'company' | 'consent' | 'busy' | 'used_up' | 'app_used_up';
+const WHY: Record<Why, string> = {
+  off: 'Claude is switched off right now. Everything else works',
+  paused: "Your company's account is paused",
+  ended: "Your company's free trial has ended",
+  company: 'An admin has turned Claude off for your company',
+  consent: 'Allow Claude first, under Me',
+  busy: 'Too many at once. Try again in a minute',
+  used_up: USED_UP,
+  app_used_up: 'Claude is busy right now. Try again later',
+};
+export const whyText = (why: string | null | undefined) => WHY[(why ?? 'off') as Why] ?? WHY.off;
 
 function serviceKey(): string {
   const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -54,6 +72,12 @@ export interface Allowance {
   /** This month's allowance and what is used of it, in cents. */
   limitCents: number;
   usedCents: number;
+  /** Why Claude is off for the company, or null. */
+  off: string | null;
+  /** Whether the person has agreed that what they ask about goes to Anthropic. */
+  agreed: boolean;
+  /** Whether the company can change things: not paused, and its trial not over. */
+  canChange: boolean;
 }
 
 /** The caller's company and its allowance; null for anyone not switched on at a company. */
@@ -67,6 +91,9 @@ export async function allowanceOf(caller: SupabaseClient): Promise<Allowance | n
     personId: typeof a.person_id === 'string' ? a.person_id : null,
     limitCents: Number(a.limit_cents) || 0,
     usedCents: Number(a.used_cents) || 0,
+    off: typeof a.off === 'string' ? a.off : null,
+    agreed: a.agreed === true,
+    canChange: a.can_change !== false,
   };
 }
 
@@ -77,43 +104,93 @@ export interface ClaudeAnswer {
   error?: string;
   /** Claude's own status when it turned the request down. */
   status?: number;
+  /** Why it was not asked at all. */
+  why?: string;
 }
 
-/** Asks Claude once, and counts what the answer cost against the company. */
-export async function askClaude(a: Allowance, task: string, ask: { model: string; maxTokens: number; content: unknown[] }): Promise<ClaudeAnswer> {
-  try {
-    const res = await fetch(`${CLAUDE}/v1/messages`, {
+/** Something went wrong: written down for the console, with nothing anyone wrote. */
+async function problem(kind: string, org: string, detail: string): Promise<void> {
+  const { error } = await serviceClient().from('platform_problems').insert({ kind, org, detail: detail.slice(0, 500) });
+  if (error) console.error('Writing a problem down', error.message);
+}
+
+const charsOf = (content: unknown[]) => content.reduce((n: number, c) => n + String((c as { text?: string }).text ?? '').length, 0);
+const picturesIn = (content: unknown[]) => content.filter((c) => (c as { type?: string }).type !== 'text').length;
+/** Claude is busy or had trouble of its own: worth one more try. */
+const tryAgain = (status: number) => status === 429 || status === 529 || status >= 500;
+const AGAIN_MS = 1500;
+/** Longer than any answer takes; past it the phone has given up. */
+const LONGEST_MS = 140_000;
+
+/**
+ * Asks Claude once, when the limits allow it, and counts what the answer cost against the company.
+ * An answer cut short, or one Claude would not give, is no answer: nothing half read reaches the app.
+ */
+export async function askClaude(a: Allowance, task: string, ask: { model: string; maxTokens: number; content: unknown[]; tier?: 'quick' | 'sharp' }): Promise<ClaudeAnswer> {
+  const tier = ask.tier ?? 'sharp';
+  const maxTokens = ask.maxTokens + (THINKING_ROOM as Record<string, number>)[tier]!;
+  const db = serviceClient();
+  const most = mostCents(ask.model, { chars: charsOf(ask.content) + CLAUDE_RULES.length, images: picturesIn(ask.content), maxTokens });
+  const { data: begun, error: beginning } = await db.rpc('ai_begin', { p_org: a.org, p_person: a.personId, p_task: task, p_most_cents: most });
+  const go = begun as { ok?: boolean; hold?: string; why?: string } | null;
+  // Not knowing whether it may be asked is a no.
+  if (beginning || !go) {
+    console.error('Checking the limits', beginning?.message);
+    return { error: NO_ANSWER };
+  }
+  if (go.ok !== true || !go.hold) return { error: whyText(go.why), why: go.why ?? 'off' };
+
+  let used: { model: string; usage: Record<string, number> } | null = null;
+  const body = JSON.stringify({
+    model: ask.model,
+    max_tokens: maxTokens,
+    system: CLAUDE_RULES,
+    output_config: { effort: tier === 'quick' ? 'low' : 'medium' },
+    messages: [{ role: 'user', content: ask.content }],
+  });
+  const once = () =>
+    fetch(`${CLAUDE}/v1/messages`, {
       method: 'POST',
       headers: { 'x-api-key': claudeKey(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: ask.model, max_tokens: ask.maxTokens, messages: [{ role: 'user', content: ask.content }] }),
+      body,
+      signal: AbortSignal.timeout(LONGEST_MS),
     });
+  try {
+    let res = await once();
+    if (!res.ok && tryAgain(res.status)) {
+      await res.body?.cancel();
+      await new Promise((wait) => setTimeout(wait, AGAIN_MS));
+      res = await once();
+    }
     if (!res.ok) {
-      console.error('Claude answered', res.status, (await res.text()).slice(0, 500));
+      const said = (await res.text()).slice(0, 300);
+      console.error('Claude answered', res.status, said);
+      // The kind of error alone: the message can repeat what was sent.
+      const type = /"type"\s*:\s*"([a-z_]+_error)"/.exec(said)?.[1] ?? '';
+      await problem('claude_error', a.org, `${task}: ${res.status} ${type}`.trim());
       return { error: NO_ANSWER, status: res.status };
     }
-    const out = (await res.json()) as { model?: string; content?: { type: string; text?: string }[]; usage?: Record<string, number> };
-    await countUse(a, task, out.model ?? ask.model, out.usage ?? {});
+    const out = (await res.json()) as { model?: string; stop_reason?: string; content?: { type: string; text?: string }[]; usage?: Record<string, number> };
+    used = { model: out.model ?? ask.model, usage: out.usage ?? {} };
+    if (out.stop_reason && out.stop_reason !== 'end_turn' && out.stop_reason !== 'stop_sequence') {
+      await problem('claude_stopped', a.org, `${task}: ${out.stop_reason}`);
+      return { error: out.stop_reason === 'refusal' ? 'Claude could not help with that one. Fill it in by hand' : NO_ANSWER };
+    }
     return { text: (out.content ?? []).filter((c) => c.type === 'text').map((c) => c.text ?? '').join('') };
   } catch (e) {
     console.error('Asking Claude', e);
+    await problem('claude_error', a.org, `${task}: no answer in time`);
     return { error: NO_ANSWER };
-  }
-}
-
-/** One answer's tokens and what they cost, counted by the service role. */
-async function countUse(a: Allowance, task: string, model: string, usage: Record<string, number>): Promise<void> {
-  const { error } = await serviceClient()
-    .from('ai_usage')
-    .insert({
-      org: a.org,
-      person_id: a.personId,
-      task,
-      model: model.slice(0, 80),
-      input_tokens: Math.max(0, Math.floor(usage.input_tokens ?? 0)),
-      output_tokens: Math.max(0, Math.floor(usage.output_tokens ?? 0)),
-      cost_cents: costCents(model, usage),
+  } finally {
+    const { error } = await db.rpc('ai_end', {
+      p_hold: go.hold,
+      p_model: used?.model ?? null,
+      p_input: Math.floor(used?.usage.input_tokens ?? 0),
+      p_output: Math.floor(used?.usage.output_tokens ?? 0),
+      p_cost_cents: used ? costCents(used.model, used.usage) : 0,
     });
-  if (error) console.error('Counting what Claude cost', error.message);
+    if (error) console.error('Counting what Claude cost', error.message);
+  }
 }
 
 /**

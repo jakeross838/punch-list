@@ -18,6 +18,21 @@ export type Role = 'admin' | 'project_manager' | 'team' | 'view_only';
 /** Which jobs a person sees: every job, or only the jobs they are on. Admins see every job. */
 export type Sees = 'all' | 'assigned';
 
+/**
+ * What Claude filled in, kept with the item: the builder sees which items Claude wrote, and how often
+ * what it wrote was kept is counted, to know whether it can be trusted with more. finished says it
+ * went on the list by itself; wrong, that someone said it was not right.
+ */
+export interface FilledByClaude {
+  title: string;
+  company: string | null;
+  sure: boolean;
+  marked: boolean;
+  finished?: boolean;
+  checked?: boolean;
+  wrong?: boolean;
+}
+
 /** The company using the app: its people, its jobs and its own setup. Its name goes on every list it sends. */
 export interface Org {
   id: string;
@@ -28,6 +43,12 @@ export interface Org {
   plan?: Plan;
   /** When a free trial ends, as an ISO time. */
   trialEnds?: string | null;
+  /** The account is paused from the console: everything is there to look at, and nothing changes. */
+  paused?: boolean;
+  /** Claude is on for the company, as its admin has it. None said is on. */
+  aiOn?: boolean;
+  /** Items Claude is sure of go on the list by themselves. */
+  aiFinish?: boolean;
 }
 
 /** A company's plan: a free trial to start, then paid for outside the app, or free (Ross Built). */
@@ -178,6 +199,8 @@ export interface Item {
   companyEnd?: string | null;
   /** Where its material is: ordered, or on site. Null when nobody has said. */
   material?: Material | null;
+  /** What Claude filled in from the photo, when it did. */
+  filled?: FilledByClaude | null;
   /** Damage: who is responsible, and what the back charge is made of. Never on a company's page. */
   damage?: Damage | null;
   /** Why it is on the list, for the company's record. */

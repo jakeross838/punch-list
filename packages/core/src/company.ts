@@ -59,13 +59,22 @@ export const isLogo = (v: string): boolean => v.length <= LOGO_MOST && /^data:im
 // ---------- plans ----------
 
 /** Where a company stands: on a plan or free, in its free trial with the days left, or with its trial over. */
-export type PlanState = { kind: 'paid' } | { kind: 'free' } | { kind: 'trial'; daysLeft: number; ends: string } | { kind: 'ended' };
+export type PlanState = { kind: 'paid' } | { kind: 'free' } | { kind: 'trial'; daysLeft: number; ends: string } | { kind: 'ended' } | { kind: 'paused' };
 
 /** The words the database turns a change down with once a trial is over, and the app too. */
 export const TRIAL_ENDED = "Your company's free trial has ended. Everything is still here to look at, comment on and download.";
 
+/** The same for a company whose account is paused. */
+export const PAUSED = "Your company's account is paused. Everything is still here to look at, comment on and download.";
+
+/** Why nothing can be changed at the company now, in words, or null when it can. */
+export function stoppedText(state: PlanState): string | null {
+  return state.kind === 'ended' ? TRIAL_ENDED : state.kind === 'paused' ? PAUSED : null;
+}
+
 /** Where a company stands on a day. A trial with no end said has not ended. */
-export function planState(org: { plan?: Plan; trialEnds?: string | null }, now: Date = new Date()): PlanState {
+export function planState(org: { plan?: Plan; trialEnds?: string | null; paused?: boolean }, now: Date = new Date()): PlanState {
+  if (org.paused) return { kind: 'paused' };
   if (org.plan === 'paid') return { kind: 'paid' };
   if (org.plan !== 'trial') return { kind: 'free' };
   const ends = org.trialEnds ? new Date(org.trialEnds) : null;
@@ -79,6 +88,7 @@ export function planState(org: { plan?: Plan; trialEnds?: string | null }, now: 
 export function planText(state: PlanState): string {
   if (state.kind === 'paid') return 'Paid';
   if (state.kind === 'ended') return 'Free Trial Ended';
+  if (state.kind === 'paused') return 'Paused';
   if (state.kind === 'trial') return state.daysLeft <= 1 ? 'Free Trial, last day' : `Free Trial, ${state.daysLeft} days left`;
   return '';
 }

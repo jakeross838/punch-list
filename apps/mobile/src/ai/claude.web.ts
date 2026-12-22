@@ -2,7 +2,7 @@
 // itself (the page asks before the first use), in the same words from @punch/core as the iPhone.
 // Hidden where the page cannot ask Claude, and the photo tasks where it cannot send pictures.
 
-import { CLAUDE_TASKS, taskPrompt, type ClaudeTask } from '@punch/core';
+import { CLAUDE_RULES, CLAUDE_TASKS, PHOTO_SIDE, taskPrompt, type ClaudeTask } from '@punch/core';
 import { useSyncExternalStore } from 'react';
 import { ClaudeError } from './claudeErrors';
 
@@ -21,6 +21,8 @@ export interface ClaudeAllowance {
 
 let available = false;
 let mostImages = 0;
+/** On the preview the page itself asks before the first use; Me can still take it back, to see how that looks. */
+let agreed = true;
 const listeners = new Set<() => void>();
 
 const sample: Promise<SampleFn | null> = (async () => {
@@ -46,8 +48,20 @@ const subscribe = (l: () => void) => {
 
 /** Whether Claude can be asked here. photos: whether the task sends photos. */
 export function useClaudeReady(photos = false): boolean {
-  return useSyncExternalStore(subscribe, () => available && (!photos || mostImages > 0), () => false);
+  return useSyncExternalStore(subscribe, () => available && agreed && (!photos || mostImages > 0), () => false);
 }
+
+/** Whether this person is still to be asked. */
+export function useClaudeAsk(): boolean {
+  return useSyncExternalStore(subscribe, () => available && !agreed, () => false);
+}
+
+export async function agreeToClaude(yes: boolean): Promise<void> {
+  agreed = yes;
+  for (const l of listeners) l();
+}
+
+export const recheckClaude = () => undefined;
 
 /** How many photos can go with one question from this page. */
 export function claudePhotoRoom(): number {
@@ -80,7 +94,7 @@ async function photoBlob(uri: string, side: number): Promise<Blob> {
  * Asks Claude one of the app's tasks, with its photos in order (as many as the page can send).
  * Answers with what Claude said, already read as JSON, for the task's reader. Throws a ClaudeError.
  */
-export async function askClaude(task: ClaudeTask, input: unknown, photos: string[] = [], side = 1280): Promise<unknown> {
+export async function askClaude(task: ClaudeTask, input: unknown, photos: string[] = [], side = PHOTO_SIDE): Promise<unknown> {
   const fn = await sample;
   if (!fn) throw new ClaudeError('not_allowed');
   const spec = CLAUDE_TASKS[task];
@@ -88,7 +102,7 @@ export async function askClaude(task: ClaudeTask, input: unknown, photos: string
   if (sending.length < spec.minImages) throw new ClaudeError('not_allowed', 'Claude cannot see photos on this page.');
   const images = await Promise.all(sending.map((uri) => photoBlob(uri, side)));
   try {
-    return await fn.json(taskPrompt(task, input), { ...(images.length > 0 ? { images } : {}), modelTier: spec.tier === 'quick' ? 'quick' : 'default' });
+    return await fn.json(`${CLAUDE_RULES}\n\n${taskPrompt(task, input)}`, { ...(images.length > 0 ? { images } : {}), modelTier: spec.tier === 'quick' ? 'quick' : 'default' });
   } catch (e) {
     const code = (e as { code?: string } | null)?.code;
     if (code === 'not_granted' || code === 'sampling_disabled') throw new ClaudeError('not_allowed');

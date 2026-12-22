@@ -134,6 +134,7 @@ export default function JobScreen() {
   const people = data.usePeople();
   const jobCompanies = data.useJobCompanies(jobId);
   const titles = data.useTitles();
+  const org = data.useOrg();
   const canFill = useClaudeReady(true);
   const canSay = useClaudeReady();
   const canReadPlans = useCanReadPlans();
@@ -240,7 +241,8 @@ export default function JobScreen() {
         locations,
         known: knownTitles(titles, allItems, () => null),
         specs: job?.specs,
-        openIn: (at) => items.filter((i) => i.locationId === at && i.status === 'open').map((i) => i.title),
+        finish: org.aiFinish === true,
+        openIn: (at) => items.filter((i) => i.locationId === at && i.status === 'open').map((i) => ({ n: i.number, title: i.title, description: i.description })),
       });
     }
     router.push({ pathname: '/jobs/[jobId]/list/[by]/[key]', params: { jobId, by: 'drafts', key: 'all' } });

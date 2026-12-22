@@ -358,6 +358,30 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
     }
   }
 
+  /**
+   * What someone thinks of what Claude wrote. Right: it stops saying so. Not right: what Claude wrote
+   * comes off, to write by hand, and the item is a draft again if Claude had put it on the list.
+   */
+  function judge(right: boolean) {
+    const f = item.filled;
+    if (!f) return;
+    haptic.selection();
+    if (right) {
+      void data.updateItem(item.id, { filled: { ...f, checked: true } });
+      return;
+    }
+    draftFill.touch(item.id);
+    const was = { title: item.title, description: item.description, companyId: item.companyId, tradeId: item.tradeId, unfinished: item.unfinished, filled: f };
+    const theirs = item.companyId !== null && companyName === f.company;
+    void data.updateItem(item.id, {
+      ...(item.title.toLowerCase() === f.title.toLowerCase() ? { title: '', description: '' } : {}),
+      ...(theirs ? { companyId: null, tradeId: null } : {}),
+      unfinished: true,
+      filled: { ...f, wrong: true },
+    });
+    feedback.toast({ message: 'Cleared, to fill in by hand', action: { label: 'Undo', onPress: () => void data.updateItem(item.id, was) } });
+  }
+
   function goNext() {
     // Checked over: saving tidies the draft, which puts it on the lists once it has everything.
     live.set({});
@@ -678,6 +702,25 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
           <Banner>{status.detail ? `${status.line}. ${status.detail}` : status.line}</Banner>
         </View>
       ) : null}
+      {item.filled && !looks && !filling && item.status === 'open' && (item.unfinished || item.filled.finished) && !item.filled.checked && !item.filled.wrong ? (
+        <View style={styles.claude} testID="claude-filled">
+          <Text variant="subheadline" color={colors.secondary} style={{ flex: 1 }}>
+            {item.filled.finished ? 'Claude added this by itself.' : item.filled.marked ? 'Claude marked the photo and filled this in.' : 'Claude filled this in from the photo.'}
+          </Text>
+          {item.filled.finished ? (
+            <Touchable feedback="opacity" onPress={() => judge(true)} accessibilityRole="button" testID="claude-right" style={styles.photoAction}>
+              <Text variant="button" color={colors.label}>
+                Looks Right
+              </Text>
+            </Touchable>
+          ) : null}
+          <Touchable feedback="opacity" onPress={() => judge(false)} accessibilityRole="button" testID="claude-wrong" style={styles.photoAction}>
+            <Text variant="button" color={colors.label}>
+              Not Right
+            </Text>
+          </Touchable>
+        </View>
+      ) : null}
       <DoneCheckLine item={item} photos={photos} location={room?.label ?? ''} />
 
       <View style={styles.editor}>
@@ -689,7 +732,7 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
           problem={live.problem}
           showReady={item.status === 'open'}
           locked={looks}
-          fillIn={!looks && filler.can && photo && !filling ? { busy: filler.busy, onPress: () => void filler.fillIn(photo, live.value, (patch) => live.set(patch)) } : undefined}
+          fillIn={!looks && filler.can && photo && !filling ? { busy: filler.busy, onPress: () => void filler.fillIn(photo, live.value, (patch) => live.set(patch), (marks) => void data.markBarePhoto(item.id, marks)) } : undefined}
           onTwin={!looks && item.unfinished && item.status === 'open' && photos.length > 0 ? { label: 'Add the photo to it instead.', onPress: (twin) => void moveTo(twin) } : undefined}
           askClaude={!looks && item.unfinished && item.status === 'open'}
           holdsUp={holdsUp || undefined}
@@ -850,6 +893,7 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
 }
 
 const styles = StyleSheet.create({
+  claude: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginHorizontal: layout.margin, marginTop: 12 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: layout.inset, paddingTop: 16, paddingBottom: 12 },
   headText: { flex: 1, minWidth: 0, gap: 6 },
   photoBlock: { marginHorizontal: layout.margin },

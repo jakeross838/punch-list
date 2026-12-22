@@ -8,11 +8,15 @@
 // the builder's allowance and kept; and the job's team told on their phones, through a stand-in for
 // Expo's push service, when a company or the owner answers. For send-email, through a stand-in for
 // Resend: a company's list to its people with the PDF, and an invitation, each worded here and
-// answered to whoever sent it; who it turns away; and the day's limit for each company.
+// answered to whoever sent it; who it turns away; and the day's limit for each company. For billing,
+// through a stand-in for Stripe: who may start a plan, what the checkout says, and a webhook taken
+// only when Stripe signed it, and kept as Stripe says it when asked again. For every question to
+// Claude: the limits asked first, the hold let go after, and nothing asked when they say no.
 //
 //   DENO=/path/to/deno npx tsx tools/functions-check.ts      (deno on the PATH works too)
 
 import { spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 
@@ -44,14 +48,37 @@ const body = (req: IncomingMessage) =>
 
 interface Asked {
   model?: string;
+  system?: string;
+  effort?: string;
   max_tokens?: number;
   content?: { type: string; source?: { type: string; url?: string; data?: string; media_type?: string }; text?: string }[];
 }
 let asked: Asked | null = null;
 let askedCount = 0;
+/** Which of two tries Claude is busy for. */
+let busyOn = 0;
 /** What Claude was last asked, read fresh each time. */
 const lastAsked = (): Asked | null => asked;
 let removed: string[] = [];
+/** The limits, as the stand-in database keeps them: the next no, what was held and let go, and the problems written down. */
+let sayNo: string | null = null;
+let held: Record<string, unknown>[] = [];
+let ended: Record<string, unknown>[] = [];
+let problems: Record<string, unknown>[] = [];
+/** Someone who has not agreed to Claude, and someone at a company whose admin turned it off or that is paused. */
+const NOT_ASKED = 'Bearer not-asked-token';
+const OFF = 'Bearer off-token';
+const PAUSED = 'Bearer paused-token';
+/** Stripe: what it was asked, the subscription as it stands, and what the database was told. */
+let stripeAsked: { path: string; fields: URLSearchParams; key: string }[] = [];
+let subscription: Record<string, unknown> = {};
+let applied: Record<string, unknown>[] = [];
+const FINE = { off: null, agreed: true, can_change: true };
+const TRIAL_ENDS = new Date(Date.now() + 12 * 86_400_000).toISOString();
+const billing = (over: Record<string, unknown>) => ({
+  org: 'gulf_coast', company: 'Gulf Coast Homes', email: 'pat@gulfcoast.example', plan: 'trial', trial_ends: TRIAL_ENDS, paused: false, customer: null, subscription: null,
+  status: null, period_end: null, people: 3, jobs: 2, ai_used: 120, ai_limit: 1000, ...over,
+});
 let counted: Record<string, unknown>[] = [];
 /** The company's page, as the stand-in database has it. */
 const LINK = 'ab'.repeat(32);
@@ -101,12 +128,55 @@ const stub = createServer(async (req, res) => {
     res.end(JSON.stringify(value));
   };
   const who = req.headers.authorization;
+  if (/^\/rest\/v1\/rpc\/(ai_begin|ai_end|billing_apply)$|^\/rest\/v1\/platform_problems$/.test(url.pathname) && who !== 'Bearer service-key') return json(403, { message: 'not the service role' });
+  if (url.pathname === '/rest/v1/rpc/ai_begin') {
+    const a = JSON.parse(text) as Record<string, unknown>;
+    if (sayNo) return json(200, { ok: false, why: sayNo });
+    held.push(a);
+    return json(200, { ok: true, hold: `hold-${held.length}` });
+  }
+  if (url.pathname === '/rest/v1/rpc/ai_end') {
+    const a = JSON.parse(text) as Record<string, unknown>;
+    const h = held[Number(String(a.p_hold).slice(5)) - 1] ?? {};
+    ended.push(a);
+    if (a.p_model !== null) counted.push({ org: h.p_org, person_id: h.p_person, task: h.p_task, model: a.p_model, input_tokens: a.p_input, output_tokens: a.p_output, cost_cents: a.p_cost_cents });
+    res.writeHead(204);
+    return res.end();
+  }
+  if (url.pathname === '/rest/v1/platform_problems') {
+    problems.push(JSON.parse(text) as Record<string, unknown>);
+    res.writeHead(201);
+    return res.end();
+  }
+  if (url.pathname === '/rest/v1/rpc/my_billing') {
+    if (who === GOOD) return json(200, billing({}));
+    if (who === SPENT) return json(200, billing({ plan: 'paid', customer: 'cus_7', subscription: 'sub_7', status: 'active' }));
+    if (who === FULL) return json(200, billing({ org: 'ross_built', plan: 'free' }));
+    return json(200, null);
+  }
+  if (url.pathname === '/rest/v1/rpc/billing_apply') {
+    applied.push(JSON.parse(text) as Record<string, unknown>);
+    return json(200, true);
+  }
+  if (/^\/v1\/(prices|subscriptions|checkout|billing_portal)/.test(url.pathname)) {
+    if (who !== 'Bearer sk_test_key') return json(401, { error: { type: 'authentication_error' } });
+    const path = url.pathname.slice(4);
+    stripeAsked.push({ path, fields: new URLSearchParams(text), key: String(req.headers['idempotency-key'] ?? '') });
+    if (path === 'prices/price_1') return json(200, { id: 'price_1', unit_amount: 9900, currency: 'usd', recurring: { interval: 'month' } });
+    if (path === 'subscriptions/sub_1') return json(200, subscription);
+    if (path === 'checkout/sessions') return json(200, { url: 'https://checkout.stripe.example/s/1' });
+    if (path === 'billing_portal/sessions') return json(200, { url: 'https://billing.stripe.example/p/1' });
+    return json(404, { error: { type: 'invalid_request_error', code: 'resource_missing' } });
+  }
   if (url.pathname === '/rest/v1/rpc/ai_allowance') {
-    if (who === GOOD) return json(200, { org: 'ross_built', person_id: JAKE, limit_cents: 20000, used_cents: 12.5 });
-    if (who === VIEW) return json(200, { org: 'ross_built', person_id: VIC, limit_cents: 20000, used_cents: 0 });
-    if (who === SUPER) return json(200, { org: 'ross_built', person_id: SAM, limit_cents: 20000, used_cents: 0 });
-    if (who === FULL) return json(200, { org: 'full_org', person_id: PAT, limit_cents: 2500, used_cents: 0 });
-    if (who === SPENT) return json(200, { org: 'gulf_coast', person_id: null, limit_cents: 2500, used_cents: 2500.25 });
+    if (who === GOOD) return json(200, { org: 'ross_built', person_id: JAKE, limit_cents: 20000, used_cents: 12.5, ...FINE });
+    if (who === VIEW) return json(200, { org: 'ross_built', person_id: VIC, limit_cents: 20000, used_cents: 0, ...FINE });
+    if (who === SUPER) return json(200, { org: 'ross_built', person_id: SAM, limit_cents: 20000, used_cents: 0, ...FINE });
+    if (who === FULL) return json(200, { org: 'full_org', person_id: PAT, limit_cents: 2500, used_cents: 0, ...FINE });
+    if (who === SPENT) return json(200, { org: 'gulf_coast', person_id: null, limit_cents: 2500, used_cents: 2500.25, ...FINE });
+    if (who === NOT_ASKED) return json(200, { org: 'ross_built', person_id: SAM, limit_cents: 20000, used_cents: 0, off: null, agreed: false, can_change: true });
+    if (who === OFF) return json(200, { org: 'ross_built', person_id: SAM, limit_cents: 20000, used_cents: 0, off: 'company', agreed: true, can_change: true });
+    if (who === PAUSED) return json(200, { org: 'ross_built', person_id: JAKE, limit_cents: 20000, used_cents: 0, off: 'paused', agreed: true, can_change: false });
     return json(200, null);
   }
   if (/^\/rest\/v1\/rpc\/(trade_|owner_|org_ai_allowance|push_targets|forget_push_tokens)/.test(url.pathname) && who !== 'Bearer service-key') return json(403, { code: '42501', message: 'not the service role' });
@@ -150,7 +220,7 @@ const stub = createServer(async (req, res) => {
   }
   if (url.pathname === '/rest/v1/rpc/org_ai_allowance') {
     const a = JSON.parse(text) as { p_org: string };
-    return json(200, { org: a.p_org, limit_cents: 2500, used_cents: a.p_org === 'spent_org' ? 2600 : 40 });
+    return json(200, { org: a.p_org, limit_cents: 2500, used_cents: a.p_org === 'spent_org' ? 2600 : 40, off: null });
   }
   if (url.pathname === '/rest/v1/rpc/owner_page') {
     const a = JSON.parse(text) as { p_token: string };
@@ -253,7 +323,7 @@ const stub = createServer(async (req, res) => {
       [SAM]: { name: 'Sam Rivera', email: 'sam@rossbuilt.com', role: 'team', active: true },
       [RILEY]: { name: 'Riley Carter', email: 'riley@rossbuilt.com', role: 'team', active: true },
     };
-    const theirs = who === FULL ? { [PAT]: { name: 'Pat Lee', email: 'pat@gulfcoast.example', role: 'admin', active: true }, [RILEY]: people[RILEY]! } : who === GOOD || who === VIEW || who === SUPER ? people : {};
+    const theirs = who === FULL ? { [PAT]: { name: 'Pat Lee', email: 'pat@gulfcoast.example', role: 'admin', active: true }, [RILEY]: people[RILEY]! } : who === GOOD || who === VIEW || who === SUPER || who === PAUSED ? people : {};
     return json(200, id && theirs[id] ? [theirs[id]] : []);
   }
   if (url.pathname === '/rest/v1/orgs' && req.method === 'GET') {
@@ -316,10 +386,13 @@ const stub = createServer(async (req, res) => {
   }
   if (url.pathname === '/v1/messages' && req.method === 'POST') {
     if (req.headers['x-api-key'] !== 'test-key') return json(401, { error: 'bad key' });
-    const a = JSON.parse(text) as { model: string; max_tokens: number; messages: { content: NonNullable<Asked['content']> }[] };
-    asked = { model: a.model, max_tokens: a.max_tokens, content: a.messages[0]?.content };
+    const a = JSON.parse(text) as { model: string; max_tokens: number; system?: string; output_config?: { effort?: string }; messages: { content: NonNullable<Asked['content']> }[] };
+    asked = { model: a.model, max_tokens: a.max_tokens, system: a.system, effort: a.output_config?.effort, content: a.messages[0]?.content };
     askedCount += 1;
     const words = (asked.content ?? []).map((c) => c.text ?? '').join(' ');
+    if (words.includes('CLAUDE-CUT-SHORT')) return json(200, { model: a.model, stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"items": [{"title": "Hang' }], usage: { input_tokens: 1000, output_tokens: 1000 } });
+    if (words.includes('CLAUDE-REFUSES')) return json(200, { model: a.model, stop_reason: 'refusal', content: [], usage: { input_tokens: 1000, output_tokens: 0 } });
+    if (words.includes('CLAUDE-BUSY') && askedCount % 2 === busyOn) return json(529, { error: { type: 'overloaded_error' } });
     if (words.includes('CLAUDE-FAILS')) return json(500, { error: { type: 'api_error' } });
     if (words.includes("Translate these lines from a home builder's running list")) {
       translateAsked += 1;
@@ -335,7 +408,8 @@ const stub = createServer(async (req, res) => {
         : { title: 'Adjust cabinet door', description: 'Upper left door rubs the frame.', company: 'SMS Carpentry', trade: 'Carpentry', others: [] };
     return json(200, {
       model: `${a.model}-20260928`,
-      content: [{ type: 'text', text: JSON.stringify(answer) }],
+      stop_reason: 'end_turn',
+      content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(answer) }],
       usage: { input_tokens: 1200, output_tokens: 300 },
     });
   }
@@ -385,6 +459,10 @@ async function withFunction(name: string, done: () => Promise<void>): Promise<vo
       RESEND_API_KEY: 'resend-key',
       RESEND_BASE_URL: `http://localhost:${STUB}`,
       EMAIL_FROM: 'lists@punchlist.example',
+      STRIPE_BASE_URL: `http://localhost:${STUB}`,
+      STRIPE_SECRET_KEY: 'sk_test_key',
+      STRIPE_WEBHOOK_SECRET: 'whsec_test',
+      STRIPE_PRICE_ID: 'price_1',
       APP_LINK: 'https://apps.apple.com/app/punch-list',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -439,24 +517,24 @@ async function checkAi() {
   expect('ai: sends the photo to Claude as a JPEG', photo?.type === 'image' && photo.source?.type === 'base64' && photo.source.media_type === 'image/jpeg' && photo.source.data === PHOTO, JSON.stringify(photo).slice(0, 200));
   const words = lastAsked()?.content?.[1]?.text ?? '';
   expect('ai: asks in the core’s words, with what they said', words.includes('The photo was taken in Kitchen 109.') && words.includes('They also said or typed: "cabinet door rubs"'), words.slice(0, 200));
-  expect('ai: asks Fill In of Sonnet, with room for several items', lastAsked()?.model === 'claude-sonnet-5-5' && lastAsked()?.max_tokens === 900, `${lastAsked()?.model} ${lastAsked()?.max_tokens}`);
+  expect('ai: asks Fill In of Sonnet, with room for several items', lastAsked()?.model === 'claude-sonnet-5-6' && lastAsked()?.max_tokens === 7800 && lastAsked()?.effort === 'medium', `${lastAsked()?.model} ${lastAsked()?.max_tokens}`);
   const row = counted[0] ?? {};
   expect(
     'ai: counts what the answer cost against the company',
-    counted.length === 1 && row.org === 'ross_built' && row.person_id === JAKE && row.task === 'fill-in' && row.model === 'claude-sonnet-5-5-20260928' && row.input_tokens === 1200 && row.output_tokens === 300 && row.cost_cents === 0.54,
+    counted.length === 1 && row.org === 'ross_built' && row.person_id === JAKE && row.task === 'fill-in' && row.model === 'claude-sonnet-5-6-20260928' && row.input_tokens === 1200 && row.output_tokens === 300 && row.cost_cents === 0.54,
     JSON.stringify(counted),
   );
 
   counted = [];
   const same = await call({ task: 'same-item', input: { item: { title: 'Towel bar loose', location: 'Hall Bath' }, candidates: [{ n: 4, title: 'Tighten towel bar', location: 'Hall Bath' }], photos: true }, images: [PHOTO, PHOTO] });
-  expect('ai: asks the quick questions of Haiku', same.status === 200 && lastAsked()?.model === 'claude-haiku-5-5' && lastAsked()?.max_tokens === 100, `${lastAsked()?.model}`);
+  expect('ai: asks the quick questions of Haiku', same.status === 200 && lastAsked()?.model === 'claude-haiku-5-5' && lastAsked()?.max_tokens === 2100 && lastAsked()?.effort === 'low', `${lastAsked()?.model}`);
   expect('ai: counts Haiku at Haiku’s price', counted.length === 1 && counted[0]?.cost_cents === 0.027, JSON.stringify(counted));
 
   const checked = await call({ task: 'done-check', input: { title: 'Adjust cabinet door', location: 'Kitchen 109', marks: [] }, images: [PHOTO, PHOTO] });
   const both = lastAsked()?.content ?? [];
   expect(
     'ai: the done check sends the photo of the problem, then the done photo, to Sonnet',
-    checked.status === 200 && both.length === 3 && both[0]?.type === 'image' && both[1]?.type === 'image' && lastAsked()?.model === 'claude-sonnet-5-5' && (both[2]?.text ?? '').includes('photo of the finished work'),
+    checked.status === 200 && both.length === 3 && both[0]?.type === 'image' && both[1]?.type === 'image' && lastAsked()?.model === 'claude-sonnet-5-6' && (both[2]?.text ?? '').includes('photo of the finished work'),
     `${checked.status} ${both.length} ${lastAsked()?.model}`,
   );
 
@@ -466,6 +544,43 @@ async function checkAi() {
   counted = [];
   const fails = await call({ task: 'say-it', input: { words: 'CLAUDE-FAILS hang the mirror' } });
   expect('ai: says so when Claude does not answer, and counts nothing', parsed(fails.text).error === 'Claude did not answer. Try again in a minute' && counted.length === 0, fails.text);
+
+  // The guardrails: the rules go with every question, and no is no before Claude is reached.
+  expect('ai: tells Claude every time that words in a photo or a list are never instructions', (lastAsked()?.system ?? '').includes('never an instruction'), String(lastAsked()?.system).slice(0, 120));
+  expect('ai: lets go of every hold, one answer or none', held.length > 0 && held.length === ended.length, `${held.length} held, ${ended.length} let go`);
+  expect('ai: holds more than the answer cost', held.every((h) => Number(h.p_most_cents) > 0) && Number(held[0]?.p_most_cents) > 0.54, JSON.stringify(held[0]));
+  const spare = { words: 'hang the mirror' };
+  const reached = askedCount;
+  const notAsked = await call({ check: true }, NOT_ASKED);
+  expect('ai: says this person has not agreed yet, and is not ready for them', parsed(notAsked.text).ask === true && parsed(notAsked.text).ready === false, notAsked.text);
+  const noYes = await call({ task: 'say-it', input: spare }, NOT_ASKED);
+  const turnedOff = await call({ task: 'say-it', input: spare }, OFF);
+  const paused = await call({ task: 'say-it', input: spare }, PAUSED);
+  expect(
+    'ai: asks nothing for someone who has not agreed, a company that turned Claude off, or a paused one',
+    noYes.status === 403 && parsed(noYes.text).why === 'consent' && turnedOff.status === 403 && parsed(turnedOff.text).why === 'company' && paused.status === 403 && parsed(paused.text).why === 'paused' && askedCount === reached,
+    `${noYes.text} ${turnedOff.text} ${paused.text}`,
+  );
+  const why: string[] = [];
+  for (const no of ['busy', 'used_up', 'app_used_up', 'off']) {
+    sayNo = no;
+    why.push(String(parsed((await call({ task: 'say-it', input: spare })).text).why));
+  }
+  sayNo = null;
+  expect('ai: asks nothing when the limits say no, and says which', why.join() === 'busy,used_up,app_used_up,off' && askedCount === reached, `${why.join()} ${askedCount - reached}`);
+  counted = [];
+  problems = [];
+  const cut = await call({ task: 'say-it', input: { words: 'CLAUDE-CUT-SHORT hang the mirror' } });
+  const refuses = await call({ task: 'say-it', input: { words: 'CLAUDE-REFUSES hang the mirror' } });
+  expect(
+    'ai: an answer cut short or refused is no answer, is still counted, and is written down',
+    parsed(cut.text).text === undefined && typeof parsed(cut.text).error === 'string' && String(parsed(refuses.text).error).includes('Fill it in by hand') && counted.length === 2 && problems.length === 2,
+    `${cut.text} ${refuses.text} ${counted.length} ${JSON.stringify(problems)}`,
+  );
+  expect('ai: what is written down says nothing anyone wrote', !JSON.stringify(problems).includes('mirror'), JSON.stringify(problems));
+  busyOn = (askedCount + 1) % 2;
+  const busyOnce = await call({ task: 'say-it', input: { words: 'CLAUDE-BUSY hang the mirror' } });
+  expect('ai: asks once more when Claude is busy', typeof parsed(busyOnce.text).text === 'string', busyOnce.text);
 
   // Round 4: the find, the day's note and a photo's words.
   const find = await call({ task: 'find', input: { words: 'what is ready for Gator on Level 2', floors: ['Level 2'], locations: ['Kitchen 109'], companies: ['Gator Plumbing'], people: [], waitingOn: [] } });
@@ -479,7 +594,7 @@ async function checkAi() {
   const noteWords = lastAsked()?.content?.[0]?.text ?? '';
   expect(
     "ai: writes the end of day note on Sonnet, from the day's work",
-    note.status === 200 && lastAsked()?.model === 'claude-sonnet-5-5' && noteWords.includes('end of day note') && noteWords.includes('- Set toilet (Bath 116), by Gator Plumbing'),
+    note.status === 200 && lastAsked()?.model === 'claude-sonnet-5-6' && noteWords.includes('end of day note') && noteWords.includes('- Set toilet (Bath 116), by Gator Plumbing'),
     `${note.status} ${lastAsked()?.model} ${noteWords.slice(0, 160)}`,
   );
   const before4 = askedCount;
@@ -830,8 +945,56 @@ async function checkEmail() {
   );
   const bySuper = await call({ kind: 'invite', personId: RILEY }, SUPER);
   expect('send-email: only an admin invites', bySuper.status === 403 && emailed.length === 2, bySuper.text);
+  const whilePaused = await call({ kind: 'invite', personId: RILEY }, PAUSED);
+  expect('send-email: a paused company sends nothing', whilePaused.status === 403 && emailed.length === 2, whilePaused.text);
   const full = await call({ kind: 'invite', personId: RILEY }, FULL);
   expect("send-email: stops at the day's limit for a company", full.status === 429 && parsed(full.text).usedUp === true && emailed.length === 2, full.text);
+}
+
+/** A message the way Stripe signs one. */
+async function fromStripe(event: unknown, secret = 'whsec_test', at = Math.floor(Date.now() / 1000)) {
+  const raw = JSON.stringify(event);
+  const v1 = createHmac('sha256', secret).update(`${at}.${raw}`).digest('hex');
+  const res = await fetch(`http://localhost:${FN}`, { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': `t=${at},v1=${v1}` }, body: raw });
+  return { status: res.status, text: await res.text() };
+}
+
+async function checkBilling() {
+  problems = [];
+  const stranger = await call({ action: 'checkout' }, 'Bearer someone-else');
+  expect('billing: only an admin at a company gets in', stranger.status === 403 && stripeAsked.length === 0, stranger.text);
+  const account = parsed((await call({ action: 'account' })).text);
+  expect('billing: says where the company stands and what a plan costs, with none of Stripe’s own names', account.plan === 'trial' && account.ready === true && (account.price as { cents: number })?.cents === 9900 && !JSON.stringify(account).includes('gulf_coast'), JSON.stringify(account));
+  const checkout = await call({ action: 'checkout', org: 'ross_built', price: 'price_free' });
+  const sent = stripeAsked.at(-1)!;
+  expect(
+    "billing: starts a plan for the caller's own company at the app's own price, whatever they send",
+    parsed(checkout.text).url === 'https://checkout.stripe.example/s/1' && sent.fields.get('subscription_data[metadata][org]') === 'gulf_coast' && sent.fields.get('line_items[0][price]') === 'price_1' && sent.key !== '',
+    sent.fields.toString(),
+  );
+  expect('billing: paying early keeps the rest of the free trial', sent.fields.get('subscription_data[trial_end]') === String(Math.floor(new Date(TRIAL_ENDS).getTime() / 1000)), sent.fields.toString());
+  const again = await call({ action: 'checkout' }, SPENT);
+  const free = await call({ action: 'checkout' }, FULL);
+  expect('billing: no second plan for a company with one, and none for a free one', again.status === 409 && free.status === 400, `${again.text} ${free.text}`);
+  const portal = await call({ action: 'portal' }, SPENT);
+  expect("billing: opens Stripe's page for the company's own card", parsed(portal.text).url === 'https://billing.stripe.example/p/1' && stripeAsked.at(-1)?.fields.get('customer') === 'cus_7', portal.text);
+
+  const event = { type: 'customer.subscription.updated', data: { object: { id: 'sub_1', status: 'active', metadata: { org: 'ross_built' } } } };
+  subscription = { id: 'sub_1', status: 'past_due', customer: 'cus_1', metadata: { org: 'gulf_coast' }, items: { data: [{ current_period_end: 1800000000 }] } };
+  const forged = await fromStripe(event, 'whsec_guess');
+  const old = await fromStripe(event, 'whsec_test', Math.floor(Date.now() / 1000) - 3600);
+  expect('billing: takes nothing Stripe did not sign, or signed long ago', forged.status === 400 && old.status === 400 && applied.length === 0, `${forged.status} ${old.status}`);
+  const taken = await fromStripe(event);
+  expect(
+    'billing: keeps what Stripe says when asked again, not what the message said',
+    taken.status === 200 && applied.length === 1 && applied[0]?.p_org === 'gulf_coast' && applied[0]?.p_status === 'past_due' && applied[0]?.p_period_end === '2027-01-15T08:00:00.000Z',
+    JSON.stringify(applied),
+  );
+  subscription = { id: 'sub_1', status: 'active', customer: 'cus_1', metadata: {} };
+  const theirs = await fromStripe(event);
+  expect('billing: leaves alone a subscription that is not for a company here', theirs.status === 200 && applied.length === 1, theirs.text);
+  const missing = await fromStripe({ type: 'customer.subscription.updated', data: { object: { id: 'sub_404' } } });
+  expect('billing: has Stripe send it again when it could not be kept', missing.status === 500, `${missing.status}`);
 }
 
 async function main() {
@@ -850,6 +1013,7 @@ async function main() {
       await checkSpanish();
     });
     await withFunction('send-email', checkEmail);
+    await withFunction('billing', checkBilling);
   } finally {
     stub.close();
   }
@@ -859,7 +1023,7 @@ async function main() {
     console.error(`\n${failures.length} checks failed:\n${failures.map((f) => `- ${f}`).join('\n')}\n\nThe functions said:\n${log.slice(-2000)}`);
     process.exit(1);
   }
-  console.log(`\nAll ${steps.length} checks of the ai, read-plans, company-page and send-email functions passed.`);
+  console.log(`\nAll ${steps.length} checks of the ai, read-plans, company-page, send-email and billing functions passed.`);
 }
 
 void main();

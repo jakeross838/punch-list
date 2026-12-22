@@ -391,7 +391,7 @@ async function orgAllowance(org: string): Promise<Allowance | null> {
   const { data, error } = await db.rpc('org_ai_allowance', { p_org: org });
   if (error || !data || typeof data !== 'object') return null;
   const a = data as Record<string, unknown>;
-  return { org, personId: null, limitCents: Number(a.limit_cents) || 0, usedCents: Number(a.used_cents) || 0 };
+  return { org, personId: null, limitCents: Number(a.limit_cents) || 0, usedCents: Number(a.used_cents) || 0, off: typeof a.off === 'string' ? a.off : null, agreed: true, canChange: true };
 }
 
 /**
@@ -414,11 +414,12 @@ async function spanish(p: Page): Promise<Record<string, string>> {
   if (missing.length > 0 && claudeKey() !== '') {
     const work = (async () => {
       const allowance = await orgAllowance(org);
-      if (!allowance || usedUp(allowance)) return;
+      if (!allowance || allowance.off !== null || usedUp(allowance)) return;
       const said = await askClaude(allowance, 'translate', {
         model: Deno.env.get('QUICK_MODEL') || CLAUDE_MODELS.quick,
         maxTokens: Math.min(8000, 300 + missing.length * 60),
         content: [{ type: 'text', text: translatePrompt(missing.map((m) => m.text)) }],
+        tier: 'quick',
       });
       if (said.text === undefined) return;
       const got = readTranslations(said.text, missing.length);

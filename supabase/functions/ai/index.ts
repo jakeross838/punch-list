@@ -7,10 +7,10 @@
 //   supabase secrets set ANTHROPIC_API_KEY=...   (and optionally QUICK_MODEL and SHARP_MODEL)
 //   supabase functions deploy ai
 //
-// { check: true } answers whether Claude is set up, and the allowance and what is used of it, in
-// cents. tools/build-functions.mjs writes core.js and claude.ts here.
+// { check: true } answers whether Claude is set up and this person has agreed to it, why it is off
+// when it is, and the allowance and what is used of it, in cents. tools/build-functions.mjs writes core.js and claude.ts here.
 
-import { allowanceOf, askClaude, callerClient, claudeKey, keptOpen, NOT_SIGNED_IN, reply, USED_UP, usedUp } from './claude.ts';
+import { allowanceOf, askClaude, callerClient, claudeKey, keptOpen, NOT_SIGNED_IN, reply, USED_UP, usedUp, whyText } from './claude.ts';
 import { CLAUDE_MODELS, CLAUDE_TASKS, isClaudeTask, taskPrompt } from './core.js';
 
 /** A task as the core describes it (core.js is plain JavaScript). */
@@ -39,7 +39,11 @@ Deno.serve(async (req: Request) => {
 
   const body = ((await req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
   const key = claudeKey();
-  if (body.check === true) return reply({ ready: key !== '', used: allowance.usedCents, limit: allowance.limitCents });
+  if (body.check === true) {
+    // off: why Claude is off for the company; ask: it is on, and this person has not agreed yet.
+    const on = key !== '' && allowance.off === null;
+    return reply({ ready: on && allowance.agreed, ask: on && !allowance.agreed, off: allowance.off, used: allowance.usedCents, limit: allowance.limitCents });
+  }
   if (key === '') return reply({ error: 'Claude is not set up yet' }, 503);
 
   const task = typeof body.task === 'string' && isClaudeTask(body.task) ? body.task : null;
@@ -54,14 +58,16 @@ Deno.serve(async (req: Request) => {
     return reply({ error: spec.minImages > 0 ? 'Send the photo as a JPEG' : 'Send at most a few photos, as JPEGs' }, 400);
   }
   if (!spec.enough(body.input)) return reply({ error: 'There is nothing to ask Claude about' }, 400);
-  if (usedUp(allowance)) return reply({ error: USED_UP, usedUp: true }, 429);
+  if (allowance.off !== null) return reply({ error: whyText(allowance.off), why: allowance.off }, 403);
+  if (!allowance.agreed) return reply({ error: whyText('consent'), why: 'consent' }, 403);
+  if (usedUp(allowance)) return reply({ error: USED_UP, usedUp: true, why: 'used_up' }, 429);
 
   const content = [
     ...(images as string[]).map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
     { type: 'text', text: taskPrompt(task, body.input) },
   ];
   return keptOpen(async () => {
-    const answer = await askClaude(allowance, task, { model: MODELS[spec.tier], maxTokens: spec.maxTokens, content });
-    return answer.text !== undefined ? { text: answer.text } : { error: answer.error };
+    const answer = await askClaude(allowance, task, { model: MODELS[spec.tier], maxTokens: spec.maxTokens, content, tier: spec.tier });
+    return answer.text !== undefined ? { text: answer.text } : { error: answer.error, ...(answer.why ? { why: answer.why } : {}) };
   });
 });

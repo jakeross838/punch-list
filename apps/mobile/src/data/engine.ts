@@ -31,7 +31,7 @@ import {
   tidyEmail,
   tidyName,
   tidyTitle,
-  TRIAL_ENDED,
+  stoppedText,
   viewName,
   withNamedView,
   type Activity,
@@ -264,7 +264,8 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
       return Promise.reject(new Error('View Only can look and comment, not change anything.'));
     }
     // Once a free trial is over, the company looks and comments, as View Only does, until a plan starts.
-    if (changes && planState(org).kind === 'ended') return Promise.reject(new Error(TRIAL_ENDED));
+    const stopped = changes ? stoppedText(planState(org)) : null;
+    if (stopped) return Promise.reject(new Error(stopped));
     return keeper.save(next, happened);
   };
   const useStore = (): State => useSyncExternalStore(keeper.subscribe, get, get);
@@ -302,6 +303,13 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
       if (logo !== null && !isLogo(logo)) throw new Error('That picture is too big for the logo. Try a smaller one.');
       if ((state.org.logo ?? null) === logo) return;
       await save({ org: { ...state.org, logo } });
+    },
+    async setClaude({ on, finish }) {
+      const state = get();
+      adminOnly(state);
+      const org = { ...state.org, ...(on === undefined ? {} : { aiOn: on }), ...(finish === undefined ? {} : { aiFinish: finish }) };
+      if ((org.aiOn ?? true) === (state.org.aiOn ?? true) && !!org.aiFinish === !!state.org.aiFinish) return;
+      await save({ org });
     },
     usePeople: () => useStore().people,
     useJobs: () => {
@@ -1064,6 +1072,14 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
         happened.push({ jobId: was.jobId, itemId: was.itemId, kind: 'photo_marked', detail: { photo_id: id } });
       }
       await save({ photos: state.photos.map((p) => (p.id === id ? { ...p, ...patch } : p)) }, happened);
+    },
+    async markBarePhoto(itemId, marks) {
+      const first = get()
+        .photos.filter((p) => p.itemId === itemId && !p.removed && !p.done && !p.material)
+        .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+      if (!first || first.marks.length > 0 || marks.length === 0) return false;
+      await api.updatePhoto(first.id, { marks });
+      return true;
     },
     usePlans: (jobId) => {
       const s = useStore();

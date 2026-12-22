@@ -277,10 +277,22 @@ export const HELP: readonly HelpEntry[] = [
     id: 'claude',
     topic: 'Claude',
     question: 'What does Claude do in the app?',
-    answer: "Claude fills in an item from its photo, writes down what you say, reads the plans and other people's punch lists, spots the same work written twice, checks a done photo against the problem, writes the owner's update and the end of day note, translates a company's page, finds things by what you say, and answers how to do something here. It never completes or deletes anything on its own.",
+    answer: "Claude looks at each photo you take, marks the problem and fills in the item, writes down what you say, reads the plans and other people's punch lists, spots the same work written twice, checks a done photo against the problem, writes the owner's update and the end of day note, translates a company's page, finds things by what you say, and answers how to do something here. What it fills in is a draft until someone checks it, unless an admin turns on Add Items It Is Sure Of in Me. It never completes or deletes anything on its own.",
     without: {
-      ownerPage: "Claude fills in an item from its photo, writes down what you say, reads the plans and other people's punch lists, spots the same work written twice, checks a done photo against the problem, writes the end of day note, translates a company's page, finds things by what you say, and answers how to do something here. It never completes or deletes anything on its own.",
+      ownerPage: "Claude looks at each photo you take, marks the problem and fills in the item, writes down what you say, reads the plans and other people's punch lists, spots the same work written twice, checks a done photo against the problem, writes the end of day note, translates a company's page, finds things by what you say, and answers how to do something here. What it fills in is a draft until someone checks it, unless an admin turns on Add Items It Is Sure Of in Me. It never completes or deletes anything on its own.",
     },
+  },
+  {
+    id: 'claude-off',
+    topic: 'Claude',
+    question: 'How do I turn Claude on or off?',
+    answer: 'In Me, Use Claude is yours: turning it on says what is sent to Anthropic, and nothing is sent until you allow it. An admin also has Everyone Can Use It, which turns Claude off for the whole company.',
+  },
+  {
+    id: 'claude-wrong',
+    topic: 'Claude',
+    question: 'What if Claude gets an item wrong?',
+    answer: 'Change any of it, the same as an item you typed, or tap Not Right on the item to clear what Claude wrote and fill it in by hand. To change its mark, tap Edit Marks on the photo.',
   },
   {
     id: 'claude-cost',

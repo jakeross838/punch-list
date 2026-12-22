@@ -23,7 +23,7 @@ Walk the job, take a photo of each thing left to do, and send every company its 
 
 Punch List is the running list of work on each of your jobs, made for home builders and their superintendents.
 
-Walk the house and take a photo of each thing left to do. Mark it up with a circle or an arrow, say what it is, and it lands in its room with the company that does the work. Claude can fill it in from the photo, read the rooms off your plans, and write down what you say.
+Walk the house and take a photo of each thing left to do. Mark it up with a circle or an arrow, say what it is, and it lands in its room with the company that does the work. Allow Claude, and it marks the photo and fills in the item for you to check, reads the rooms off your plans, and writes down what you say.
 
 Every company gets its own list: on a private page that opens on any phone with no account, as a PDF in your company's look, or by text. They mark their work done, confirm when they are coming and comment, and you check it off.
 
@@ -38,7 +38,7 @@ punch list,construction,builder,contractor,subcontractor,walkthrough,jobsite,sup
 ## For App Review
 
 - **Sign in:** with Apple, or with any email (a six digit code is emailed). Someone new names their company and is its admin. On Jobs, Add the Sample Job puts a whole job with photos, marks, companies and comments in place, to try everything on. No demo account is needed.
-- **Notes:** Claude's features (Fill In From Photo, Read the Plans, Say It, Ask Claude how) need a signal. The companies' and owners' pages open on the web at punch-list.expo.app.
+- **Notes:** Claude's features (marking and filling in photos, Read the Plans, Say It, Ask Claude how) need a signal. The app uses a third party AI, Claude, made by Anthropic. The first time the camera opens, a sheet says what is sent (photos, plans, lists, words, and names on the job), to whom and why, and asks for permission. Nothing is sent without it, and Me, Use Claude takes it back. The app sells nothing: a company's plan is arranged on the web. The companies' and owners' pages open on the web at punch-list.expo.app.
 - **Contact:** Jake Ross, jake@rossbuilt.com, and a phone number from Jake.
 
 ## Age rating

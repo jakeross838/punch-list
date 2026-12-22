@@ -147,7 +147,9 @@ export const ItemRow = memo(function ItemRow({
   // On its way, the Waiting line says it already; once it is there, the row says so.
   const material = open && (item.ready || item.material?.state === 'on_site') ? materialText(item.material, shortDate) : '';
   const damage = item.damage && item.status !== 'removed' ? 'Damage' : undefined;
-  const where = [location, assignee, frees, kind, time, days, material, damage].filter(Boolean).join(' · ');
+  // On the list with nobody having looked at it yet.
+  const byClaude = open && item.filled?.finished && !item.filled.checked ? 'Added by Claude' : undefined;
+  const where = [byClaude, location, assignee, frees, kind, time, days, material, damage].filter(Boolean).join(' · ');
   const priority = open && !item.unfinished && isPriority(item, freed);
   const numbered = open && !!step && !select;
   const confirmed = open && !!item.confirmedAt && !item.markedDoneAt && !item.unfinished;

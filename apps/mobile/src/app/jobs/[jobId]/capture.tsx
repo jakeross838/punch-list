@@ -20,6 +20,7 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useClaudeReady } from "@/ai/claude";
 import { leaveOrConfirm } from "@/components/discard";
+import { ClaudeConsent } from "@/components/ClaudeConsent";
 import { CommonTasks } from "@/components/CommonTasks";
 import { draftFill } from "@/components/draftFill";
 import { startDraft } from "@/components/ItemForm";
@@ -55,6 +56,7 @@ export default function CaptureScreen() {
   const photos = data.usePhotos(jobId);
   const formSettings = data.useFormSettings();
   const job = data.useJobs().find((j) => j.id === jobId);
+  const org = data.useOrg();
   const canFill = useClaudeReady(true);
   const canSay = useClaudeReady();
   const titles = data.useTitles();
@@ -195,7 +197,8 @@ export default function CaptureScreen() {
           locations,
           known: knownTitles(titles, allItems, () => null),
           specs: job?.specs,
-          openIn: (at) => allItems.filter((i) => i.jobId === jobId && i.locationId === at && i.status === "open" && i.id !== id).map((i) => i.title),
+          finish: org.aiFinish === true,
+          openIn: (at) => allItems.filter((i) => i.jobId === jobId && i.locationId === at && i.status === "open" && i.id !== id).map((i) => ({ n: i.number, title: i.title, description: i.description })),
         },
       );
     }
@@ -373,7 +376,7 @@ export default function CaptureScreen() {
       : walk.saved > 0
         ? `${walk.saved} saved on this walk.${lastItem ? " Tap the photo to finish it now." : ""}`
         : canFill
-          ? "Each photo saves as an item. Claude fills it in."
+          ? "Each photo saves as an item. Claude marks it and fills it in."
           : "Each photo saves as an item.";
 
   const walkedLine =
@@ -632,6 +635,7 @@ export default function CaptureScreen() {
           onAdd: (name) => data.addLocation(jobId, name, locations.find((l) => l.id === walk.roomId)?.floor ?? null),
         }}
       />
+      <ClaudeConsent />
       <CommonTasks
         jobId={jobId}
         locationId={walk.roomId}

@@ -25,6 +25,7 @@ import {
   recentAssignees,
   repeatedTitles,
   standardFor,
+  mostCents,
   suggestContext,
   taskPrompt,
   thingWords,
@@ -366,6 +367,8 @@ describe('what Claude costs', () => {
     expect(costCents('claude-something-new', { input_tokens: 1_000_000 })).toBe(400);
     expect(costCents('claude-sonnet-5-5', { input_tokens: -5, output_tokens: Number.NaN })).toBe(0);
     expect(CLAUDE_MODELS.quick).toBe('claude-haiku-5-5');
-    expect(CLAUDE_MODELS.sharp).toBe('claude-sonnet-5-5');
+    expect(CLAUDE_MODELS.sharp).toBe('claude-sonnet-5-6');
+    // What a question could cost is held before it is asked, and is always more than what it did cost.
+    expect(mostCents('claude-sonnet-5-6', { chars: 9000, images: 1, maxTokens: 7800 })).toBeGreaterThan(costCents('claude-sonnet-5-6', { input_tokens: 4600, output_tokens: 1200 }));
   });
 });

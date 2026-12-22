@@ -28,7 +28,8 @@ import { useData } from '@/data/api';
 import { sitePageUrl } from '@/data/links';
 import { newLines, updatesSeen } from '@/data/updatesSeen';
 import { dayOf, SheetScroll, haptic, ListRow, ListSection, ListSwitchRow, ListTextField, Page, Sheet, Text, todayIso, useFeedback } from '@/ui';
-import { useClaudeAllowance } from '@/ai/claude';
+import { agreeToClaude, recheckClaude, useClaudeAllowance, useClaudeAsk, useClaudeReady } from '@/ai/claude';
+import { ClaudeConsentSheet } from '@/components/ClaudeConsent';
 
 /** Cents as dollars and cents, like $1.84. */
 const dollars = (cents: number) => `$${(Math.round(cents) / 100).toFixed(2)}`;
@@ -54,6 +55,9 @@ export default function AccountScreen() {
   const allPhotos = data.useAllPhotos();
   const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
   const allowance = useClaudeAllowance();
+  const claudeAsks = useClaudeAsk();
+  const claudeOn = useClaudeReady();
+  const [consenting, setConsenting] = useState(false);
   const sample = useSampleJob();
   // Signing out: the screen goes as the sign in comes up.
   if (!me) return <Page title="Me" tab={{}} />;
@@ -103,6 +107,24 @@ export default function AccountScreen() {
       feedback.toast({ message: e instanceof Error ? e.message : 'That picture did not work. Try another one.' });
     }
   };
+  /** Claude for this person: allowing it says first what goes where; taking it back is one tap. */
+  const allowClaude = (yes: boolean) => {
+    haptic.selection();
+    if (yes) return setConsenting(true);
+    agreeToClaude(false).catch((e: unknown) => feedback.toast({ message: e instanceof Error ? e.message : 'That did not save. Try again.' }));
+  };
+  /** Claude for the whole company. */
+  const setClaude = (change: { on?: boolean; finish?: boolean }) => {
+    haptic.selection();
+    data
+      .setClaude(change)
+      .then(() => {
+        // The change goes up on its own; a moment later the server knows.
+        if (change.on !== undefined) setTimeout(recheckClaude, 2500);
+      })
+      .catch((e: unknown) => feedback.toast({ message: e instanceof Error ? e.message : 'That did not save. Try again.' }));
+  };
+
   const logo = () =>
     org.logo
       ? feedback.actionSheet({
@@ -241,6 +263,11 @@ export default function AccountScreen() {
           />
         ) : null}
       </ListSection>
+      {plan.kind === 'paused' ? (
+        <ListSection header="Plan" footer="Everything is still here to look at, comment on and download.">
+          <ListRow title={planText(plan)} icon="calendar" testID="plan-paused" />
+        </ListSection>
+      ) : null}
       {admin && (plan.kind === 'trial' || plan.kind === 'ended') ? (
         <ListSection
           header="Plan"
@@ -253,11 +280,28 @@ export default function AccountScreen() {
           <ListRow title={planText(plan)} icon="calendar" testID="plan" />
         </ListSection>
       ) : null}
-      {admin && allowance ? (
-        <ListSection header="Claude" footer="Claude's cost for your company this month. It starts over on the first.">
-          <ListRow title="This Month" value={`${dollars(allowance.usedCents)} of ${dollars(allowance.limitCents)}`} testID="claude-allowance" />
+      {claudeOn || claudeAsks ? (
+        <ListSection header="Claude" footer="Claude marks your photos and fills in the items. What you use it on goes to Anthropic, which makes it, for the answer.">
+          <ListSwitchRow title="Use Claude" value={claudeOn} onValueChange={allowClaude} testID="claude-mine" />
         </ListSection>
       ) : null}
+      {admin && (claudeOn || claudeAsks || org.aiOn === false) ? (
+        <ListSection
+          header={`Claude for ${company}`}
+          footer={
+            org.aiOn === false
+              ? 'Nobody at your company can use Claude, and nothing is sent to it.'
+              : org.aiFinish
+                ? 'An item goes on the list with nobody checking it first, and the company it is for sees it right away. It says Added by Claude until someone looks at it.'
+                : 'Every item Claude fills in is a draft until someone checks it.'
+          }
+        >
+          <ListSwitchRow title="Everyone Can Use It" value={org.aiOn !== false} onValueChange={(on) => setClaude({ on })} testID="claude-company" />
+          {org.aiOn === false ? null : <ListSwitchRow title="Add Items It Is Sure Of" value={org.aiFinish === true} onValueChange={(finish) => setClaude({ finish })} testID="claude-finish" />}
+          {allowance ? <ListRow title="Used This Month" value={`${dollars(allowance.usedCents)} of ${dollars(allowance.limitCents)}`} testID="claude-allowance" /> : null}
+        </ListSection>
+      ) : null}
+      <ClaudeConsentSheet visible={consenting} onClose={() => setConsenting(false)} />
       <ListSection header="You" footer={admin ? 'Change any of it in People.' : 'An admin changes these in People.'}>
         <ListRow title="Email" value={me.email} testID="account-email" />
         <ListRow title="Phone" value={me.phone ?? 'None'} />

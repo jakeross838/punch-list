@@ -207,7 +207,10 @@ async function main(): Promise<void> {
           }
           // Fill In From Photo: one more thing when they mention the tub caulk.
           const others = /tub caulk/i.test(input) ? [{ title: 'Caulk tub surround', description: 'Corner at the valve wall.', trade: 'Tile', company: 'Rangel Custom Tile' }] : [];
-          return { title: 'install towel bar', description: 'Left of the vanity, 24 inches.', trade: 'Carpentry', company: 'SMS Carpentry', others };
+          // Asked where the problem is, it says so in the picture's own pixels, as told.
+          const size = input.match(/The picture is (\\d+) pixels wide and (\\d+) pixels tall/);
+          const mark = size ? { shape: 'circle', box: [size[1] * 0.3, size[2] * 0.3, size[1] * 0.5, size[2] * 0.42].map(Math.round) } : undefined;
+          return { title: 'install towel bar', description: 'Left of the vanity, 24 inches.', trade: 'Carpentry', company: 'SMS Carpentry', mark, sure: /- sure:/.test(input), others };
         },
       });
       // The page's host saves files for it, after asking the viewer: here it keeps what it was given.
@@ -233,7 +236,7 @@ async function main(): Promise<void> {
   // E2E_ONLY=new walks only the steps for what is new, on fresh sample data: a quick check.
   // E2E_ONLY=latest walks only the last round's steps (the builder's own walk, 21 December 2026).
   const only = process.env.E2E_ONLY;
-  const LATEST = /^New: (material|damage|Our Checks|one day for everything|a company's record|every certain)/;
+  const LATEST = /^New: (material|damage|Our Checks|one day for everything|a company's record|every certain|Claude marks|Claude is off)/;
   const step = async (name: string, fn: () => Promise<void>) => {
     if (only === 'new' && !name.startsWith('New: ') && name !== 'jobs list opens') return;
     if (only === 'latest' && !LATEST.test(name) && name !== 'jobs list opens') return;
@@ -3309,6 +3312,103 @@ async function main(): Promise<void> {
       await seen('back').click();
       await app.getByTestId('tab-jobs').last().click();
       await app.getByTestId('job-job-preview').waitFor();
+      await settle(400);
+    });
+    const toJob = async () => {
+      await toJobs();
+      await app.getByTestId('job-job-preview').click();
+      await app.getByTestId('group-room-5').waitFor();
+      await settle(500);
+    };
+    await step('New: Claude marks a photo and fills it in with nothing tapped, Not Right clears it, and at a company that allows it a sure one goes on the list by itself', async () => {
+      const toCamera = async () => {
+        await app.getByTestId('group-room-5').click();
+        await seen('new-item-row').waitFor();
+        await settle(700);
+        await seen('camera').click();
+        await app.getByTestId('shutter').waitFor();
+        await settle(400);
+      };
+      const snap = async () => {
+        const chooser = tab.waitForEvent('filechooser');
+        await app.getByTestId('shutter').click();
+        await (await chooser).setFiles(photoPath);
+        await app.getByTestId('camera-last').waitFor();
+      };
+      await toJob();
+      await toCamera();
+      await snap();
+      await app.getByTestId('camera-last').click();
+      await app.getByTestId('claude-filled').getByText('Claude marked the photo and filled this in.').waitFor({ timeout: 15_000 });
+      if ((await seen('field-title').inputValue()) !== 'Install towel bar') throw new Error('Claude did not fill in the title');
+      if ((await app.locator('svg ellipse[stroke="#E0393E"]').count()) === 0) throw new Error('The photo has no mark on it');
+      const asked = await lastAsked('The picture is ');
+      if (!asked || !asked.input.startsWith('You work inside an app')) throw new Error('The rules did not go with the question');
+      await settle(500);
+      await shot('99zf-claude-marked');
+      await app.getByTestId('claude-wrong').click();
+      await app.getByText('Cleared, to fill in by hand').waitFor();
+      if ((await seen('field-title').inputValue()) !== '') throw new Error('Not Right left the title');
+      await app.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+      await settle(500);
+      if ((await seen('field-title').inputValue()) !== 'Install towel bar') throw new Error('Undo did not bring it back');
+      await seen('back').click();
+      await app.getByTestId('shutter').waitFor();
+      await app.getByTestId('camera-close').click();
+      await settle(500);
+      await seen('back').click();
+      await app.getByTestId('group-room-1').waitFor();
+      await settle(400);
+
+      // An admin lets the ones it is sure of go on the list.
+      await toMe();
+      await app.getByTestId('claude-finish').scrollIntoViewIfNeeded();
+      await settle(300);
+      await shot('99zf2-claude-me');
+      await app.getByTestId('claude-finish').click();
+      await app.getByText('It says Added by Claude until someone looks at it.', { exact: false }).waitFor();
+      await toJob();
+      await toCamera();
+      await snap();
+      await settle(2500);
+      await app.getByTestId('camera-close').click();
+      await settle(500);
+      const added = app.getByTestId(/^item-/).filter({ hasText: 'Added by Claude' });
+      await added.first().waitFor();
+      await shot('99zf3-added-by-claude');
+      await added.first().click();
+      await app.getByTestId('claude-right').click();
+      await settle(500);
+      if ((await app.getByTestId('claude-filled').count()) !== 0) throw new Error('Looks Right did not put the line away');
+      await seen('back').click();
+      await settle(400);
+      await seen('back').click();
+      await app.getByTestId('group-room-1').waitFor();
+      await toMe();
+      await app.getByTestId('claude-finish').click();
+      await settle(300);
+      await toJob();
+    });
+    await step('New: Claude is off for someone until they allow it: the camera says what is sent, and asks once', async () => {
+      await toMe();
+      await app.getByTestId('claude-mine').click();
+      await settle(300);
+      await toJob();
+      await app.getByTestId('group-room-5').click();
+      await seen('new-item-row').waitFor();
+      await settle(700);
+      await seen('camera').click();
+      await app.getByTestId('claude-allow').waitFor();
+      await app.getByText('Anthropic, the company that makes Claude', { exact: false }).waitFor();
+      await settle(700);
+      await shot('99zf4-claude-consent');
+      await app.getByTestId('claude-allow').click();
+      await settle(900);
+      await app.getByText('Claude marks it and fills it in.', { exact: false }).waitFor();
+      await app.getByTestId('camera-close').click();
+      await settle(500);
+      await seen('back').click();
+      await app.getByTestId('group-room-1').waitFor();
       await settle(400);
     });
     await step('New: the free trial: Me says the days left, and once it is over everyone looks and comments', async () => {

@@ -15,16 +15,19 @@ import { build } from 'esbuild';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const functions = join(root, 'supabase', 'functions');
 
+/** What _shared/claude.ts itself takes from the core, so every function has it. */
+const SHARED = ['CLAUDE_RULES', 'costCents', 'mostCents', 'THINKING_ROOM'];
+
 /** Each function that asks Claude, and what it takes from the core. */
 const FUNCTIONS = {
-  ai: { from: 'claude.ts', names: ['CLAUDE_MODELS', 'CLAUDE_TASKS', 'costCents', 'isClaudeTask', 'taskPrompt'] },
-  'read-plans': { from: 'planReading.ts', names: ['picturesNote', 'planPrompt'], also: { 'claude.ts': ['CLAUDE_MODELS', 'costCents', 'listReadInput', 'listReadPrompt'] } },
+  ai: { from: 'claude.ts', names: ['CLAUDE_MODELS', 'CLAUDE_TASKS', ...SHARED, 'isClaudeTask', 'taskPrompt'] },
+  'read-plans': { from: 'planReading.ts', names: ['picturesNote', 'planPrompt'], also: { 'claude.ts': ['CLAUDE_MODELS', ...SHARED, 'listReadInput', 'listReadPrompt'] } },
   // A company's page in Spanish: the page's own lines, translated on the builder's allowance;
   // and the line the job's team's phones are told when a company or the owner answers on their page.
-  'company-page': { from: 'claude.ts', names: ['CLAUDE_MODELS', 'costCents', 'readTranslations', 'TRANSLATE_AT_ONCE', 'translatePrompt'], also: { 'notify.ts': ['newsLine'] } },
+  'company-page': { from: 'claude.ts', names: ['CLAUDE_MODELS', ...SHARED, 'readTranslations', 'TRANSLATE_AT_ONCE', 'translatePrompt'], also: { 'notify.ts': ['newsLine'] } },
   // Email from the app's own address: a company's list and an invitation, worded by the core. It
   // asks no Claude, but shares who is asking and the service role with the others.
-  'send-email': { from: 'emails.ts', names: ['companyListEmail', 'inviteEmail'], also: { 'claude.ts': ['costCents'] } },
+  'send-email': { from: 'emails.ts', names: ['companyListEmail', 'inviteEmail'], also: { 'claude.ts': [...SHARED] } },
 };
 
 async function coreFile(spec) {

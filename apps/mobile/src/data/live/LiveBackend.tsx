@@ -139,7 +139,7 @@ const THINGS: Record<string, string> = {
   list_sends: 'A list sent',
   locations: 'A location',
   jobs: 'A job',
-  orgs: 'The company name',
+  orgs: 'The company settings',
   people: 'A person',
   job_team: 'Someone on a team',
   companies: 'A company',

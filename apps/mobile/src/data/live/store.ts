@@ -256,7 +256,7 @@ async function loadParts(parts: Set<Part>): Promise<Partial<State>> {
       settingsRows = await db.getAll<Row>('SELECT * FROM person_settings');
     } else if (part === 'org') {
       // Only the signed-in person's company comes down.
-      const row = await db.getOptional<Row>('SELECT id, name, logo, plan, trial_ends FROM orgs LIMIT 1');
+      const row = await db.getOptional<Row>('SELECT id, name, logo, plan, trial_ends, paused, ai_on, ai_finish FROM orgs LIMIT 1');
       const org: Org = row
         ? {
             id: String(row.id),
@@ -264,10 +264,15 @@ async function loadParts(parts: Set<Part>): Promise<Partial<State>> {
             logo: typeof row.logo === 'string' && row.logo !== '' ? row.logo : null,
             plan: row.plan === 'trial' || row.plan === 'paid' ? row.plan : 'free',
             trialEnds: typeof row.trial_ends === 'string' && row.trial_ends !== '' ? row.trial_ends : null,
+            paused: Number(row.paused) === 1,
+            // Not said yet, right after an update: on, as the server has it.
+            aiOn: row.ai_on === null || Number(row.ai_on) === 1,
+            aiFinish: Number(row.ai_finish) === 1,
           }
         : NO_ORG;
       const same =
-        org.id === state.org.id && org.name === state.org.name && (org.logo ?? null) === (state.org.logo ?? null) && org.plan === state.org.plan && org.trialEnds === state.org.trialEnds;
+        org.id === state.org.id && org.name === state.org.name && (org.logo ?? null) === (state.org.logo ?? null) && org.plan === state.org.plan && org.trialEnds === state.org.trialEnds &&
+        !!org.paused === !!state.org.paused && (org.aiOn ?? true) === (state.org.aiOn ?? true) && !!org.aiFinish === !!state.org.aiFinish;
       out.org = same ? state.org : org;
     } else {
       (out as Record<string, unknown>)[part] = await loadList(part);

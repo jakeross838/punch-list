@@ -4,7 +4,7 @@
 import { column, Schema, Table } from '@powersync/react-native';
 
 /** The signed-in person's company: only its own row comes down. */
-const orgs = new Table({ name: column.text, logo: column.text, plan: column.text, trial_ends: column.text, created_at: column.text });
+const orgs = new Table({ name: column.text, logo: column.text, plan: column.text, trial_ends: column.text, paused: column.integer, ai_on: column.integer, ai_finish: column.integer, created_at: column.text });
 
 const people = new Table({
   org: column.text,
@@ -149,6 +149,8 @@ const items = new Table(
     company_end: column.text,
     /** JSON: where its material is. */
     material: column.text,
+    /** JSON: what Claude filled in from the photo. */
+    filled: column.text,
     /** JSON: damage, who is responsible and what it costs. */
     damage: column.text,
     /** JSON: why it is on the list. */

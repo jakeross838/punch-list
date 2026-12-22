@@ -167,7 +167,7 @@ function NewItem({ jobId, typed, saved, onNext }: { jobId: string; typed: boolea
         autoFocusTitle={Platform.OS === 'ios' && !initial.title}
         onTwin={shots.length > 0 ? { label: shots.length === 1 ? 'Add the photo to it instead.' : 'Add the photos to it instead.', onPress: (twin) => void addToItem(twin) } : undefined}
         askClaude
-        fillIn={filler.can && shots[0] ? { busy: filler.busy, onPress: () => void filler.fillIn(shots[0]!, value, (patch) => set(patch)) } : undefined}
+        fillIn={filler.can && shots[0] ? { busy: filler.busy, onPress: () => void filler.fillIn(shots[0]!, value, (patch) => set(patch), (marks) => capture.setMarks(shots[0]!.key, marks)) } : undefined}
       />
     </Page>
   );

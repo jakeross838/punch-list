@@ -41,15 +41,18 @@ import type {
   ViewSettings,
   Visit,
 } from '@punch/core';
-import { canChange, planState } from '@punch/core';
+import { canChange, planState, stoppedText } from '@punch/core';
 
 export interface NewItem extends ItemFields {
   jobId: string;
   locationId: string;
   source: Item['source'];
+  /** What Claude filled in, for an item it made. */
+  filled?: Item['filled'];
 }
 
 export interface ItemPatch extends Partial<ItemFields> {
+  filled?: Item['filled'];
   locationId?: string;
   /** Where it sits in its location's list, from dragging it. */
   position?: number | null;
@@ -182,6 +185,8 @@ export interface DataApi {
   renameOrg(name: string): Promise<void>;
   /** Admins only. The company's logo, a small PNG or JPEG data URL, or null to take it away. */
   setLogo(logo: string | null): Promise<void>;
+  /** Admins only. Claude on or off for the company, and whether items it is sure of go on the list by themselves. */
+  setClaude(change: { on?: boolean; finish?: boolean }): Promise<void>;
   /** The email signed in that is not with a company yet, to start one; null otherwise. */
   useNewAccount(): string | null;
   /** Everyone at the company, switched off or not: for who did what, and for People. */
@@ -332,6 +337,8 @@ export interface DataApi {
   /** Keeps the pictures with the item, after the ones it has. */
   addPhotos(photos: NewPhoto[]): Promise<void>;
   updatePhoto(id: string, patch: PhotoPatch): Promise<void>;
+  /** Puts marks on the item's first photo, only when nobody has marked it. Says whether it did. */
+  markBarePhoto(itemId: string, marks: Mark[]): Promise<boolean>;
   /**
    * A cropped or straightened photo takes the place of the one it was made from, with its marks
    * moved: the new picture goes on the item where the old one was, and the old one is removed (kept,
@@ -453,5 +460,5 @@ export function useLooksOnly(): boolean {
   // Both read every time: a hook skipped by || would break the order of the hooks.
   const me = data.useMe();
   const org = data.useOrg();
-  return !canChange(me) || planState(org).kind === 'ended';
+  return !canChange(me) || stoppedText(planState(org)) !== null;
 }

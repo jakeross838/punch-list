@@ -14,7 +14,7 @@
 // The words Claude is asked come from @punch/core: tools/build-functions.mjs writes core.js and
 // claude.ts here.
 
-import { allowanceOf, askClaude, callerClient, claudeKey, keptOpen, NO_ANSWER, NOT_SIGNED_IN, reply, serviceClient, USED_UP, usedUp } from './claude.ts';
+import { allowanceOf, askClaude, callerClient, claudeKey, keptOpen, NO_ANSWER, NOT_SIGNED_IN, reply, serviceClient, USED_UP, usedUp, whyText } from './claude.ts';
 import { CLAUDE_MODELS, listReadInput, listReadPrompt, picturesNote, planPrompt } from './core.js';
 
 const MODEL = Deno.env.get('PLANS_MODEL') || CLAUDE_MODELS.sharp;
@@ -59,7 +59,7 @@ Deno.serve(async (req: Request) => {
 
   const body = ((await req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
   const key = claudeKey();
-  if (body.check === true) return reply({ ready: key !== '' });
+  if (body.check === true) return reply({ ready: key !== '' && allowance.off === null && allowance.agreed });
   if (key === '') return reply({ error: 'Reading the plans is not set up yet' }, 503);
 
   const request = readRequest(body);
@@ -74,6 +74,11 @@ Deno.serve(async (req: Request) => {
     const { error } = await serviceClient().storage.from(BUCKET).remove(files.map((f) => f.path));
     if (error) console.error('Taking the plans away', error.message);
   };
+  const why = allowance.off ?? (allowance.agreed ? null : 'consent');
+  if (why !== null) {
+    await takeAway();
+    return reply({ error: whyText(why), why }, 403);
+  }
   if (usedUp(allowance)) {
     await takeAway();
     return reply({ error: USED_UP, usedUp: true }, 429);

@@ -3,6 +3,7 @@
 import {
   isTemplatePlace,
   readDamage,
+  readFilled,
   readMaterial,
   readReasons,
   tidyHours,
@@ -188,6 +189,7 @@ export const rowToItem = (r: Row): Item => ({
   companyEnd: textOrNull(r.company_end)?.slice(0, 10) ?? null,
   material: readMaterial(json<unknown>(r.material, null)),
   damage: readDamage(json<unknown>(r.damage, null)),
+  filled: readFilled(json<unknown>(r.filled, null)),
   reasons: readReasons(json<unknown>(r.reasons, [])),
   createdBy: text(r.created_by),
   createdAt: text(r.created_at),
@@ -239,6 +241,7 @@ const ITEM_COLUMNS: Record<keyof ItemPatch, string> = {
   material: 'material',
   damage: 'damage',
   reasons: 'reasons',
+  filled: 'filled',
 };
 
 /** An item patch as column and value pairs for the phone database (booleans as 0 or 1). */
@@ -389,6 +392,7 @@ export function itemFieldsColumns(fields: ItemFields): [string, unknown][] {
 
 /** Columns the server keeps as booleans; uploads send them as true or false, not 0 or 1. */
 export const BOOLEAN_COLUMNS: Record<string, string[]> = {
+  orgs: ['paused', 'ai_on', 'ai_finish'],
   people: ['active'],
   jobs: ['archived'],
   locations: ['active'],
@@ -410,7 +414,7 @@ export const BOOLEAN_COLUMNS: Record<string, string[]> = {
 
 /** Columns the server keeps as JSON; the phone stores them as text. */
 export const JSON_COLUMNS: Record<string, string[]> = {
-  items: ['extra', 'waiting_on', 'waiting_on_items', 'checklist', 'material', 'damage', 'reasons'],
+  items: ['extra', 'waiting_on', 'waiting_on_items', 'checklist', 'material', 'damage', 'reasons', 'filled'],
   list_sends: ['item_ids', 'snapshot'],
   custom_fields: ['options'],
   title_library: ['rooms'],

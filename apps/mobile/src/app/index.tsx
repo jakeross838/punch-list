@@ -6,7 +6,7 @@
 // Today, Updates, My Items, and Starred and Recent are under Me, the square button in the bar, with
 // People, Companies, Templates, Item Form and your account.
 
-import { canSetUpJobs, planState, TRIAL_ENDED, type Job } from '@punch/core';
+import { canSetUpJobs, planState, stoppedText, type Job } from '@punch/core';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -28,9 +28,9 @@ export default function JobsScreen() {
   const me = data.useMe();
   const team = data.useTeams();
   // Once a free trial is over: everything to look at, and nothing new until a plan starts.
-  const ended = planState(data.useOrg()).kind === 'ended';
+  const stopped = stoppedText(planState(data.useOrg()));
   // Making jobs: an admin or a project manager.
-  const admin = canSetUpJobs(me) && !ended;
+  const admin = canSetUpJobs(me) && !stopped;
   const sample = useSampleJob();
   const [query, setQuery] = useState('');
   const mineIds = useMemo(() => new Set(team.filter((t) => t.personId === me?.id).map((t) => t.jobId)), [team, me?.id]);
@@ -62,9 +62,9 @@ export default function JobsScreen() {
     >
       {/* Jobs is always open under the rest: the phone kept on notifications, and a notification tapped opens its item. */}
       <NotifyKeeper />
-      {ended && !q ? (
+      {stopped && !q ? (
         <View style={styles.ended} testID="trial-ended">
-          <Banner tone="warning">{TRIAL_ENDED}</Banner>
+          <Banner tone="warning">{stopped}</Banner>
         </View>
       ) : null}
       {choices.length > 1 ? (

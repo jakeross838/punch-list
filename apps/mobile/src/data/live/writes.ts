@@ -386,7 +386,9 @@ export function planWrites(before: State, next: Partial<State>, ctx: WriteContex
     const values: Record<string, unknown> = {};
     if (next.org.name !== before.org.name) values.name = next.org.name;
     if ((next.org.logo ?? null) !== (before.org.logo ?? null)) values.logo = next.org.logo ?? null;
-    if (Object.keys(values).length > 0) writes.push({ table: 'orgs', op: 'update', id: next.org.id, values });
+    if ((next.org.aiOn ?? true) !== (before.org.aiOn ?? true)) values.ai_on = next.org.aiOn ?? true;
+    if (!!next.org.aiFinish !== !!before.org.aiFinish) values.ai_finish = !!next.org.aiFinish;
+    if (Object.keys(values).length > 0) writes.push({ table: 'orgs', op: 'update', id: next.org.id, values: encodeAll(values) });
   }
   const form = next.formSettings && next.formSettings !== before.formSettings;
   const view = next.viewSettings && next.viewSettings !== before.viewSettings;
