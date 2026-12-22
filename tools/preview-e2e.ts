@@ -149,6 +149,8 @@ async function main(): Promise<void> {
           }
           // The same work as one on the list: the closest one, always.
           if (/Is it the same work as one already on the list/.test(input)) {
+            // By their photos, only these show the same spot.
+            if (/Go by the pictures/.test(input) && !/^The new item: .*(cabinet door|plaster|towel bar.*Kitchen 109)/im.test(input)) return { same: null };
             const m = input.match(/^- #(\\d+) /m);
             return { same: m ? Number(m[1]) : null };
           }
@@ -238,7 +240,7 @@ async function main(): Promise<void> {
   // E2E_ONLY=/words/ walks only the steps whose names match.
   const only = process.env.E2E_ONLY;
   const named = only?.startsWith('/') ? new RegExp(only.slice(1, -1)) : null;
-  const LATEST = /^New: (material|damage|Our Checks|one day for everything|a company's record|every certain|Claude marks|Claude is off)/;
+  const LATEST = /^New: (material|damage|Our Checks|one day for everything|a company's record|every certain|two items with a photo each|Claude marks|Claude is off)/;
   const step = async (name: string, fn: () => Promise<void>) => {
     if (only === 'new' && !name.startsWith('New: ') && name !== 'jobs list opens') return;
     if (only === 'latest' && !LATEST.test(name) && name !== 'jobs list opens') return;
@@ -758,7 +760,7 @@ async function main(): Promise<void> {
       await shot('23b-drafts-filled');
       // The one snapped in the kitchen earlier is the towel bar already on the list there.
       await app.getByText('Install towel bar').first().click();
-      await app.getByTestId('duplicate-note').getByText(/^Already on the list in Kitchen 109: item \d+\./).waitFor();
+      await app.getByTestId('duplicate-note').getByText(/^Claude says this is the same as item \d+, Install towel bar\./).waitFor();
       await settle(400);
       await shot('24-draft-twin');
       await app.getByTestId('twin-add').click();
@@ -2614,6 +2616,49 @@ async function main(): Promise<void> {
       await app.getByTestId('back').last().click();
       await app.getByTestId('group-room-1').waitFor();
       if ((await app.getByTestId('open-duplicates').count()) !== 0) throw new Error('Certain duplicates are still there');
+      await settle();
+    });
+    await step('New: two items with a photo each are two spots until someone says: their photos show side by side, and Merge All leaves them', async () => {
+      if ((await app.getByTestId('group-room-1').count()) === 0) await app.getByTestId('job-job-preview').click();
+      await app.getByTestId('group-room-1').waitFor();
+      await app.getByTestId('group-room-1').click();
+      for (let k = 0; k < 2; k += 1) {
+        await app.getByTestId('new-item-row').click();
+        await app.getByTestId('field-title').last().fill('Plaster touch up');
+        await app.getByTestId('field-title').last().blur();
+        await app.getByTestId('pick-assigned').last().click();
+        await app.getByRole('button', { name: /SMS Carpentry/ }).last().click();
+        await settle(400);
+        await app.getByTestId('save').last().click();
+        await settle(600);
+        const bare = app.getByTestId(/^item-/).filter({ hasText: 'Plaster touch up' }).filter({ has: app.getByTestId(/^add-photo-/) });
+        await bare.first().getByTestId(/^add-photo-/).click();
+        await takePhoto();
+        await app.getByTestId('markup-next').click();
+        await app.getByTestId('markup-canvas').waitFor({ state: 'detached' });
+        await settle(500);
+      }
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('group-room-1').waitFor();
+      await settle(500);
+      if ((await app.getByTestId('open-duplicates').count()) !== 0) throw new Error('Two items with a photo each are called certain duplicates');
+      await menu('find-duplicates');
+      // The whole walk leaves other pairs with photos on the job: Claude compares one pair after another.
+      await app.getByText(/^\d+ {2}Plaster touch up$/).first().waitFor({ timeout: 40_000 });
+      const asked = await lastAsked('The new item: Plaster touch up');
+      if (!asked || !asked.input.includes('Go by the pictures')) throw new Error('Claude did not compare the photos');
+      const numbers = (await app.getByText(/^\d+ {2}Plaster touch up$/).allTextContents()).map((t) => parseInt(t, 10)).sort((x, y) => x - y);
+      const tag = numbers.slice(0, 2).join('-');
+      const photos = app.getByTestId(`dup-photos-${tag}`);
+      await photos.waitFor();
+      if ((await app.getByTestId('dup-merge-all').count()) !== 0) throw new Error('Merge All offers items with a photo each');
+      await photos.scrollIntoViewIfNeeded();
+      await settle(400);
+      await shot('9f3-photos-side-by-side');
+      await app.getByTestId(`dup-apart-${tag}`).click();
+      await app.getByTestId(`dup-photos-${tag}`).waitFor({ state: 'detached' });
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('group-room-1').waitFor();
       await settle();
     });
     await step('New: Find Duplicates: Claude picks out the same work written twice, Merge makes it one, and Not the Same puts a pair away', async () => {

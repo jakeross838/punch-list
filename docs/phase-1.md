@@ -587,3 +587,5 @@ The item by item list for Rounds 3 to 5 was lost when the build session ran long
 
 
 **Live on 22 December 2026, late morning,** once Jake said to go live: `ai` version 10, `send-email` version 6, the pages with Get Started, and build 23 on TestFlight, all from f202b2a. Checked after: every page answers, a stranger is turned away from both functions, Apple shows the build valid and in testing. Sending the instructions is held (`start/open.json` says not open) until the email sender and TestFlight's public link are there (`setup.md`, Email from the app).
+
+**Duplicates go by the photos (22 December 2026, build 24).** Two items with the same name, room and company were called certain duplicates, so Merge All would have folded several spots in one room into one item. Now two items that each have their own photo are never certain: the job's Duplicates row and Merge All leave them alone, Find Duplicates shows the two photos side by side, and Claude, when it is on, compares the photos. A person still says Merge or Not the Same. Checked: 506 unit tests, the function checks, and the whole preview walk (100 steps).

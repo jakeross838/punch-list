@@ -5,27 +5,32 @@
 // this phone, so it is not asked about again. Each pair says how sure it is: Certain (the same name,
 // location and company, and nothing written that tells them apart), Likely or Possible. Merge All
 // takes care of every certain pair with one tap, so a crowd walking a house at once leaves one list.
+// Two items that each have their own photo are never certain: they may be two spots in one room, so
+// their photos show side by side, Claude compares the photos, and a person says.
 
-import { assigneeName, certainPairs, closePairs, itemNumberLabel, keeperOf, mergeAllPlan, pairKey, readDuplicates, sureness, SURENESS_LABELS, type Item } from '@punch/core';
+import { assigneeName, bothPictured, certainPairs, closePairs, itemNumberLabel, keeperOf, mergeAllPlan, pairKey, readDuplicates, readSameItem, sureness, SURENESS_LABELS, type Item, type Photo } from '@punch/core';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { askClaude, useClaudeReady } from '@/ai/claude';
 import { colors, layout } from '@/constants/theme';
 import { addApart, readApart } from '@/data/apart';
 import { useData } from '@/data/api';
-import { Banner, Button, EmptyState, haptic, ListRow, ListSection, Page, Text, useFeedback } from '@/ui';
+import { Banner, Button, EmptyState, haptic, ListRow, ListSection, Page, PhotoView, PhotoViewer, Text, Touchable, useFeedback } from '@/ui';
 
 /** The most pairs Claude is asked about at once. */
 const MOST_PAIRS = 60;
+/** The most pairs of photos Claude compares on one visit: each is its own question. */
+const MOST_PHOTO_PAIRS = 20;
+const PAIR_PHOTO = 132;
 
 /** Claude's answer for each pair, as it was worded when asked: whether it is the same work. */
 const answers = new Map<string, boolean>();
 /** Pairs asked about, the answer not back yet. */
 const asking = new Set<string>();
 
-/** A pair as Claude was asked about it: the items and their titles then. */
-const askedKey = (p: { a: Item; b: Item }) => `${pairKey(p.a.id, p.b.id)}:${p.a.title}|${p.b.title}`;
+/** A pair as Claude was asked about it: the items and their titles then, and whether by their photos. */
+const keyFor = (p: { a: Item; b: Item }, byPhoto: boolean) => `${pairKey(p.a.id, p.b.id)}:${p.a.title}|${p.b.title}${byPhoto ? ':photos' : ''}`;
 
 export default function DuplicatesScreen() {
   const { jobId } = useLocalSearchParams<{ jobId: string }>();
@@ -42,45 +47,69 @@ export default function DuplicatesScreen() {
   const [showClose, setShowClose] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const pairs = useMemo(() => closePairs(items, apart).slice(0, MOST_PAIRS), [items, apart]);
+  const photos = data.usePhotos(jobId);
+  const firstPhoto = useMemo(() => {
+    const out = new Map<string, Photo>();
+    for (const p of [...photos].sort((a, b) => a.sortOrder - b.sortOrder)) if (!p.removed && !out.has(p.itemId)) out.set(p.itemId, p);
+    return out;
+  }, [photos]);
+  const pictured = useMemo(() => new Set(firstPhoto.keys()), [firstPhoto]);
+  const askedKey = useCallback((p: { a: Item; b: Item }) => keyFor(p, bothPictured(p.a, p.b, pictured)), [pictured]);
+  const [looking, setLooking] = useState<Photo | null>(null);
+
+  const pairs = useMemo(() => {
+    const all = closePairs(items, apart);
+    const later = new Set(all.filter((p) => bothPictured(p.a, p.b, pictured)).slice(MOST_PHOTO_PAIRS));
+    return all.filter((p) => !later.has(p)).slice(0, MOST_PAIRS);
+  }, [items, apart, pictured]);
   // Claude's answers so far, kept for the next visit too; only new pairs are asked about.
   const [known, setKnown] = useState<Record<string, boolean>>(() => Object.fromEntries(answers));
   const label = (id: string) => locations.find((l) => l.id === id)?.label ?? '';
-  const unknown = useMemo(() => pairs.filter((p) => known[askedKey(p)] === undefined), [pairs, known]);
+  const unknown = useMemo(() => pairs.filter((p) => known[askedKey(p)] === undefined), [pairs, known, askedKey]);
 
   useEffect(() => {
     const batch = unknown.filter((p) => !asking.has(askedKey(p)));
     if (!ready || batch.length === 0) return;
     for (const p of batch) asking.add(askedKey(p));
     const at = (id: string) => locations.find((l) => l.id === id)?.label ?? '';
-    const asked = batch.map((p, i) => ({
+    const brief = (i: Item) => ({ n: i.number ?? 0, title: i.title, description: i.description, location: at(i.locationId) });
+    const byPhoto = batch.filter((p) => bothPictured(p.a, p.b, pictured));
+    const byWords = batch.filter((p) => !bothPictured(p.a, p.b, pictured));
+    const settle = (found: Map<string, boolean>) => {
+      for (const [k, v] of found) answers.set(k, v);
+      setKnown((k) => ({ ...k, ...Object.fromEntries(found) }));
+    };
+    const asked = byWords.map((p, i) => ({
       n: i + 1,
-      a: { n: p.a.number ?? 0, title: p.a.title, description: p.a.description, location: at(p.a.locationId) },
-      b: { n: p.b.number ?? 0, title: p.b.title, description: p.b.description, location: at(p.b.locationId) },
+      a: brief(p.a),
+      b: brief(p.b),
     }));
-    askClaude('duplicates', { pairs: asked })
-      .then((raw) => {
-        const same = new Set(readDuplicates(raw, asked.map((p) => p.n)));
-        const found: Record<string, boolean> = {};
-        batch.forEach((p, i) => {
-          answers.set(askedKey(p), same.has(i + 1));
-          found[askedKey(p)] = same.has(i + 1);
-        });
-        setKnown((k) => ({ ...k, ...found }));
-      })
+    const words = async () => {
+      if (asked.length === 0) return;
+      const same = new Set(readDuplicates(await askClaude('duplicates', { pairs: asked }), asked.map((p) => p.n)));
+      settle(new Map(byWords.map((p, i) => [askedKey(p), same.has(i + 1)])));
+    };
+    // One pair of photos after another: whether they show the same spot.
+    const pictures = async () => {
+      for (const p of byPhoto) {
+        const raw = await askClaude('same-item', { item: brief(p.a), candidates: [brief(p.b)], photos: true }, [firstPhoto.get(p.a.id)!.uri, firstPhoto.get(p.b.id)!.uri], 512);
+        settle(new Map([[askedKey(p), readSameItem(raw, [p.b.number ?? 0]) !== null]]));
+      }
+    };
+    Promise.all([words(), pictures()])
       .catch(() => setFailed(true))
       .finally(() => {
         for (const p of batch) asking.delete(askedKey(p));
       });
-  }, [unknown, ready, locations]);
+  }, [unknown, ready, locations, pictured, firstPhoto, askedKey]);
 
   const checking = ready && unknown.length > 0 && !failed;
   const asked = ready && !failed;
   // The same name, place and company is certain, whatever Claude makes of it.
-  const isCertain = (p: { a: Item; b: Item; score: number }) => sureness(p.a, p.b, p.score) === 'certain';
+  const isCertain = (p: { a: Item; b: Item; score: number }) => sureness(p.a, p.b, p.score, pictured) === 'certain';
   const sure = asked ? pairs.filter((p) => isCertain(p) || known[askedKey(p)] === true) : [];
   const unsure = asked ? pairs.filter((p) => !isCertain(p) && known[askedKey(p)] === false) : [];
-  const plan = useMemo(() => mergeAllPlan(certainPairs(items, apart)), [items, apart]);
+  const plan = useMemo(() => mergeAllPlan(certainPairs(items, apart, pictured), pictured), [items, apart, pictured]);
   // With no Claude to ask, every pair that looks alike is shown.
   const shown = asked ? sure : pairs;
 
@@ -150,12 +179,27 @@ export default function DuplicatesScreen() {
 
   const pairCard = (p: { a: Item; b: Item; score: number }, key: string) => {
     // By the items' numbers, smaller first, for finding a pair.
+    // Claude looked at both photos and says they show the same spot: likely, still for a person to say.
+    const both = bothPictured(p.a, p.b, pictured);
+    const how = both && known[askedKey(p)] === true ? 'likely' : sureness(p.a, p.b, p.score, pictured);
     const tag = [p.a, p.b].map((i) => i.number ?? 0).sort((x, y) => x - y).join('-');
     return (
-      <ListSection key={key} variant="plain" header={label(p.a.locationId) || 'No Location'} headerRight={<Text variant="label" color={colors.secondary} testID={`dup-sure-${tag}`}>{SURENESS_LABELS[sureness(p.a, p.b, p.score)]}</Text>}>
+      <ListSection key={key} variant="plain" header={label(p.a.locationId) || 'No Location'} headerRight={<Text variant="label" color={colors.secondary} testID={`dup-sure-${tag}`}>{SURENESS_LABELS[how]}</Text>}>
         {[p.a, p.b].map((i) => (
           <ListRow key={i.id} title={`${itemNumberLabel(i)}  ${i.title}`} subtitle={detailOf(i)} accessory="chevron" onPress={() => openItem(i)} testID={`dup-item-${i.number ?? i.id}`} />
         ))}
+        {both ? (
+          <View style={styles.photos} testID={`dup-photos-${tag}`}>
+            {[p.a, p.b].map((i) => (
+              <Touchable key={i.id} onPress={() => setLooking(firstPhoto.get(i.id)!)} accessibilityRole="button" accessibilityLabel={`See the photo on item ${itemNumberLabel(i)}`}>
+                <PhotoView photo={firstPhoto.get(i.id)!} width={PAIR_PHOTO} height={PAIR_PHOTO} />
+                <Text variant="label" color={colors.secondary} style={styles.photoOf}>
+                  {itemNumberLabel(i)}
+                </Text>
+              </Touchable>
+            ))}
+          </View>
+        ) : null}
         <View style={styles.actions}>
           <Button label="Merge" icon="move" variant="tinted" onPress={() => askMerge(p.a, p.b)} disabled={merging} testID={`dup-merge-${tag}`} />
           <Button label="Not the Same" variant="plain" onPress={() => notSame(p.a, p.b)} testID={`dup-apart-${tag}`} />
@@ -176,7 +220,7 @@ export default function DuplicatesScreen() {
                 ? sure.length === 0
                   ? 'Claude says none of the items that look alike are the same work.'
                   : `Claude says ${sure.length === 1 ? 'one pair is' : `${sure.length} pairs are`} the same work written twice. Merge keeps one and moves the other's photos and comments onto it.`
-                : `${pairs.length === 1 ? 'One pair looks' : `${pairs.length} pairs look`} like the same work written twice. Merge keeps one and moves the other's photos and comments onto it.`}
+                : `${pairs.length === 1 ? 'One pair looks' : `${pairs.length} pairs look`} like the same work written twice. Merge keeps one and moves the other's photos and comments onto it.${pairs.some((p) => bothPictured(p.a, p.b, pictured)) ? ' When the photos show two different spots, tap Not the Same.' : ''}`}
         </Text>
         {failed ? <Banner icon="info.circle">Claude could not check them, so every pair that looks alike is shown.</Banner> : null}
       </View>
@@ -213,6 +257,7 @@ export default function DuplicatesScreen() {
           </ListSection>
         )
       ) : null}
+      <PhotoViewer photo={looking} onClose={() => setLooking(null)} />
     </Page>
   );
 }
@@ -221,5 +266,7 @@ const styles = StyleSheet.create({
   intro: { marginHorizontal: layout.inset, marginTop: 4, marginBottom: 14, gap: 12 },
   all: { marginHorizontal: layout.margin, marginBottom: 18 },
   checking: { paddingVertical: 32, alignItems: 'center' },
+  photos: { flexDirection: 'row', gap: 12, paddingHorizontal: 12, paddingTop: 12, backgroundColor: colors.cell },
+  photoOf: { marginTop: 6 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: colors.cell },
 });

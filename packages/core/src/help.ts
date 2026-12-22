@@ -77,7 +77,7 @@ export const HELP: readonly HelpEntry[] = [
     id: 'duplicates',
     topic: 'Items',
     question: 'What if two people put the same thing on the list?',
-    answer: "The job shows Duplicates when the same work is on it twice for certain. Tap it, then Merge: one stays, with every photo and comment on it. Find Duplicates, in the job's menu, also shows the likely and possible ones.",
+    answer: "The job shows Duplicates when the same work is on it twice for certain. Tap it, then Merge: one stays, with every photo and comment on it. Two items that each have their own photo are never merged for you: they may be two spots in the same room. Find Duplicates, in the job's menu, shows those with their photos side by side, and the other likely and possible ones.",
   },
   {
     id: 'company-record',

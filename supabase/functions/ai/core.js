@@ -88,7 +88,7 @@ var HELP = [
     id: "duplicates",
     topic: "Items",
     question: "What if two people put the same thing on the list?",
-    answer: "The job shows Duplicates when the same work is on it twice for certain. Tap it, then Merge: one stays, with every photo and comment on it. Find Duplicates, in the job's menu, also shows the likely and possible ones."
+    answer: "The job shows Duplicates when the same work is on it twice for certain. Tap it, then Merge: one stays, with every photo and comment on it. Two items that each have their own photo are never merged for you: they may be two spots in the same room. Find Duplicates, in the job's menu, shows those with their photos side by side, and the other likely and possible ones."
   },
   {
     id: "company-record",
@@ -462,7 +462,7 @@ ${marks.map((m) => `- ${m}`).join("\n")}` : "The photo has no marks. Look over t
       `- mark: where the problem is, so it can be marked on the photo. The picture is ${marking.width} pixels wide and ${marking.height} pixels tall, measured from its top left corner. Give {"shape": "circle", "box": [left, top, right, bottom]} in pixel coordinates, fitted closely around the problem itself and not the whole room. Use "circle" for one spot, "box" for a wider area, and "arrow" for something small. Null when there is no one place to mark.`
     ] : [],
     ...placing ? ["- location: one of the job's locations below, written exactly as it is there, only when the photo plainly shows which one it is and no other one fits. Otherwise null."] : [],
-    ...open.length > 0 ? ["- same: the number of an item on the list already, below, when this is that same work in that same spot. Otherwise null."] : [],
+    ...open.length > 0 ? ["- same: the number of an item on the list already, below, when this is that same work in that same spot. The same title alone does not make it the same: a room can need the same work in several spots. When nothing says it is that spot, null."] : [],
     "- sure: true only when the photo plainly shows the work, one of the standard titles fits, and only one company on the job does it. Otherwise false.",
     marks.length === 0 ? "- others: the clearest one goes above, and each other thing you are sure still needs doing goes in others, one item for each piece of work for one trade, in the same shape, at most 8. Leave out anything you are not sure of. An empty list when there is only one." : "- others: when the marks point at separate problems that would be separate items (different work, or a different company), the first one goes above and each other one goes in others, in the same shape. Otherwise an empty list.",
     '- When the photo shows no work to do on a house (a person, a pet, a screen, a receipt, or a finished room), reply with only {"title": ""}.',
@@ -654,6 +654,7 @@ function sameItemPrompt(input) {
     ...input.photos ? ["", "The pictures are the new item's photo first, then the photos of the ones on the list, in the order above."] : [],
     "",
     "It is the same work when one visit to fix the one already on the list would fix this too: the same thing in the same spot, said another way. The same kind of work somewhere else, or a different part of the same thing, is not the same.",
+    ...input.photos ? ["Go by the pictures: the same words can be on two different spots in one room. It is the same only when the pictures show the same spot. When they show different spots, or you cannot tell, it is not the same."] : [],
     "",
     'Reply with only JSON: {"same": 12} with the number of the one it is, or {"same": null}.'
   ].join("\n");

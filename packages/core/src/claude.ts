@@ -262,6 +262,7 @@ export function sameItemPrompt(input: SameItemInput): string {
     ...(input.photos ? ['', 'The pictures are the new item\'s photo first, then the photos of the ones on the list, in the order above.'] : []),
     '',
     'It is the same work when one visit to fix the one already on the list would fix this too: the same thing in the same spot, said another way. The same kind of work somewhere else, or a different part of the same thing, is not the same.',
+    ...(input.photos ? ['Go by the pictures: the same words can be on two different spots in one room. It is the same only when the pictures show the same spot. When they show different spots, or you cannot tell, it is not the same.'] : []),
     '',
     'Reply with only JSON: {"same": 12} with the number of the one it is, or {"same": null}.',
   ].join('\n');

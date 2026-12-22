@@ -1,9 +1,11 @@
 // The same work written twice, caught as an item is written. The same title in the same location
 // is caught at once. A close match (the same thing said another way, like "Towel bar loose" and
 // "Tighten towel bar") is caught with no signal too, and Claude then says whether it really is the
-// same work, looking at the photos when every one has one. Each answer is kept, so the same
-// question is never asked twice. The same title given to another company is that company's own part
-// of the work (Copy to Another Company makes those), and nothing is said about it.
+// same work, looking at the photos when every one has one. When this item and the other each have
+// their own photo, the same title is only a maybe: they may be two spots in the same room. Each
+// answer is kept, so the same question is never asked twice. The same title given to another company
+// is that company's own part of the work (Copy to Another Company makes those), and nothing is said
+// about it.
 
 import { assigneeKey, closeMatches, duplicatesOf, readSameItem, type Item, type Photo } from '@punch/core';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
@@ -59,11 +61,19 @@ export function useSameWork(input: {
   const companyId = input.companyId ?? null;
   const assignedTo = input.assignedTo ?? null;
 
+  const firstPhoto = useMemo(() => {
+    const out = new Map<string, Photo>();
+    for (const p of [...photos].sort((a, b) => a.sortOrder - b.sortOrder)) if (!p.removed && !out.has(p.itemId)) out.set(p.itemId, p);
+    return out;
+  }, [photos]);
+
+  const minePhoto = input.photoUri ?? (input.itemId ? (firstPhoto.get(input.itemId)?.uri ?? null) : null);
   const exact = useMemo(() => {
     if (input.typing || !title) return null;
-    const twins = duplicatesOf(title, input.locationId, items, input.itemId, assigneeKey({ companyId, assignedTo }));
+    // With a photo of its own on each, the pictures say whether it is the same spot, not the title.
+    const twins = duplicatesOf(title, input.locationId, items, input.itemId, assigneeKey({ companyId, assignedTo })).filter((t) => !(minePhoto && firstPhoto.has(t.id)));
     return twins.find((t) => !t.unfinished) ?? twins[0] ?? null;
-  }, [input.typing, title, input.locationId, items, input.itemId, companyId, assignedTo]);
+  }, [input.typing, title, input.locationId, items, input.itemId, companyId, assignedTo, minePhoto, firstPhoto]);
 
   const close = useMemo(
     () =>
@@ -73,13 +83,7 @@ export function useSameWork(input: {
     [input.typing, title, exact, input.itemId, input.description, input.locationId, companyId, assignedTo, items],
   );
 
-  const firstPhoto = useMemo(() => {
-    const out = new Map<string, Photo>();
-    for (const p of [...photos].sort((a, b) => a.sortOrder - b.sortOrder)) if (!p.removed && !out.has(p.itemId)) out.set(p.itemId, p);
-    return out;
-  }, [photos]);
-
-  const question = close.length > 0 ? JSON.stringify([title.toLowerCase(), input.description.trim().toLowerCase(), input.locationId, close.map((c) => `${c.item.id}:${c.item.title}`)]) : null;
+  const question = close.length > 0 ? JSON.stringify([title.toLowerCase(), input.description.trim().toLowerCase(), input.locationId, minePhoto, close.map((c) => `${c.item.id}:${c.item.title}`)]) : null;
   const known = useSyncExternalStore(subscribe, () => (question && answers.has(question) ? answers.get(question)! : undefined), () => undefined);
   const location = locations.find((l) => l.id === input.locationId)?.label ?? '';
 
@@ -89,11 +93,11 @@ export function useSameWork(input: {
       const candidates = close.map((c) => ({ n: c.item.number ?? 0, title: c.item.title, description: c.item.description, location }));
       // The photos go when every one of them has one and they all fit; otherwise the words alone.
       const theirs = close.map((c) => firstPhoto.get(c.item.id)?.uri ?? null);
-      const withPhotos = !!input.photoUri && theirs.every((u) => u !== null) && theirs.length + 1 <= Math.min(6, claudePhotoRoom());
+      const withPhotos = !!minePhoto && theirs.every((u) => u !== null) && theirs.length + 1 <= Math.min(6, claudePhotoRoom());
       askClaude(
         'same-item',
         { item: { title, description: input.description, location }, candidates, photos: withPhotos },
-        withPhotos ? [input.photoUri!, ...(theirs as string[])] : [],
+        withPhotos ? [minePhoto!, ...(theirs as string[])] : [],
         512,
       )
         .then((raw) => {
@@ -105,7 +109,7 @@ export function useSameWork(input: {
         });
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [question, input.ask, ready, close, firstPhoto, input.photoUri, input.description, location, title]);
+  }, [question, input.ask, ready, close, firstPhoto, minePhoto, input.description, location, title]);
 
   if (exact) return { twin: exact, how: 'same-title' };
   if (!question) return null;
@@ -114,5 +118,7 @@ export function useSameWork(input: {
     return twin ? { twin, how: 'claude' } : null;
   }
   const top = close[0];
+  // An item already saved with its own photo is not asked about each time it is opened.
+  if (top && !input.ask && minePhoto && firstPhoto.has(top.item.id)) return null;
   return top && top.score >= MAYBE ? { twin: top.item, how: 'maybe' } : null;
 }

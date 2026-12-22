@@ -147,7 +147,7 @@ export function suggestPrompt(ctx: SuggestContext): string {
         ]
       : []),
     ...(placing ? ["- location: one of the job's locations below, written exactly as it is there, only when the photo plainly shows which one it is and no other one fits. Otherwise null."] : []),
-    ...(open.length > 0 ? ['- same: the number of an item on the list already, below, when this is that same work in that same spot. Otherwise null.'] : []),
+    ...(open.length > 0 ? ['- same: the number of an item on the list already, below, when this is that same work in that same spot. The same title alone does not make it the same: a room can need the same work in several spots. When nothing says it is that spot, null.'] : []),
     '- sure: true only when the photo plainly shows the work, one of the standard titles fits, and only one company on the job does it. Otherwise false.',
     marks.length === 0
       ? '- others: the clearest one goes above, and each other thing you are sure still needs doing goes in others, one item for each piece of work for one trade, in the same shape, at most 8. Leave out anything you are not sure of. An empty list when there is only one.'

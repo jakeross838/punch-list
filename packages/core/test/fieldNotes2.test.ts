@@ -201,6 +201,17 @@ describe('how sure two items are the same', () => {
     expect(certainPairs([item({ title: 'Move outlet from wall 2 to wall 3' }), item({ title: 'Move outlet from wall 3 to wall 2' })])).toEqual([]);
     expect(certainPairs([item({ title: '2 gang wall plate' }), item({ title: 'Wall plate, 2 gang' })])).toHaveLength(1);
   });
+  it('leaves two items with a photo each to a person: they may be two spots in one room', () => {
+    const [one, two, three] = [item({ title: 'Plaster touch up' }), item({ title: 'Plaster touch up' }), item({ title: 'Plaster touch up' })];
+    const all = new Set([one!.id, two!.id, three!.id]);
+    expect(sureness(one!, two!, 1, all)).toBe('possible');
+    expect(certainPairs([one!, two!, three!], new Set(), all)).toEqual([]);
+    // One written down with no photo can go onto one that has it, and never brings the other two together.
+    const two2 = new Set([one!.id, three!.id]);
+    const plan = mergeAllPlan(certainPairs([one!, two!, three!], new Set(), two2), two2);
+    expect(plan).toHaveLength(1);
+    expect(plan[0]!.gone.id === two!.id || plan[0]!.keep.id === two!.id).toBe(true);
+  });
   it('one with nobody assigned never joins two companies together', () => {
     const list = [item({ title: 'Touch up paint', companyId: 'one' }), item({ title: 'Touch up paint', companyId: null }), item({ title: 'Touch up paint', companyId: 'two' })];
     const plan = mergeAllPlan(certainPairs(list));

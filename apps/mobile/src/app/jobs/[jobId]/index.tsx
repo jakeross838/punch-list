@@ -254,7 +254,8 @@ export default function JobScreen() {
   const wanted = items.filter((i) => i.status === 'open' && !i.unfinished && isPriority(i, freed.get(i.id))).length;
   const openCheck = () => router.push({ pathname: '/jobs/[jobId]/list/[by]/[key]', params: { jobId, by: 'state', key: 'check' } });
   // The same work on the list twice, for certain: what several people walking at once leaves behind.
-  const twice = useMemo(() => (looks ? 0 : certainPairs(items, readApart(jobId)).length), [items, jobId, looks]);
+  // Two items with a photo each are not certain: they may be two spots in one room.
+  const twice = useMemo(() => (looks ? 0 : certainPairs(items, readApart(jobId), new Set(photos.filter((p) => !p.removed).map((p) => p.itemId))).length), [items, photos, jobId, looks]);
   // Priority, To Check and Drafts, as Mail lists its mailboxes: a name, a count and a chevron.
   const inbox = [
     wanted > 0

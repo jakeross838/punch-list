@@ -118,26 +118,37 @@ export function closePairs<T extends Matchable>(items: T[], apart: Set<string> =
  * How sure a pair is the same work. Certain: the same location, the same name (said another way
  * counts) and the same company, with nothing in the details that tells them apart. Likely and
  * possible go by how much of their wording they share.
+ *
+ * Two items that each have their own photo are never certain, or likely, from their words: "Plaster
+ * touch up" four times in a room is four spots, and only the pictures say which. `pictured` holds
+ * the items with a photo.
  */
 export type Sureness = 'certain' | 'likely' | 'possible';
 export const SURENESS_LABELS: Record<Sureness, string> = { certain: 'Certain', likely: 'Likely', possible: 'Possible' };
 
 const flat = (t: string) => t.replace(/[^a-z0-9]+/gi, ' ').trim().toLowerCase();
 
-function certain(a: Matchable, b: Matchable): boolean {
+const NO_PHOTOS: ReadonlySet<string> = new Set();
+
+/** Whether both have their own photo, so the pictures decide and not the words. */
+export const bothPictured = (a: { id: string }, b: { id: string }, pictured: ReadonlySet<string>) => pictured.has(a.id) && pictured.has(b.id);
+
+function certain(a: Matchable, b: Matchable, pictured: ReadonlySet<string>): boolean {
+  if (bothPictured(a, b, pictured)) return false;
   const ka = assigneeKey({ companyId: a.companyId ?? null, assignedTo: a.assignedTo ?? null });
   const kb = assigneeKey({ companyId: b.companyId ?? null, assignedTo: b.assignedTo ?? null });
   if (ka && kb && ka !== kb) return false;
   return a.locationId === b.locationId && nameKey(a.title) === nameKey(b.title) && flat(a.description) === flat(b.description);
 }
 
-export function sureness(a: Matchable, b: Matchable, score = likeness(a, b)): Sureness {
-  if (certain(a, b)) return 'certain';
+export function sureness(a: Matchable, b: Matchable, score = likeness(a, b), pictured: ReadonlySet<string> = NO_PHOTOS): Sureness {
+  if (bothPictured(a, b, pictured)) return 'possible';
+  if (certain(a, b, pictured)) return 'certain';
   return score >= 0.9 ? 'likely' : 'possible';
 }
 
 /** The pairs that are certain, without weighing every other pair: quick enough to count on the job screen. */
-export function certainPairs<T extends Matchable>(items: T[], apart: Set<string> = new Set()): { a: T; b: T }[] {
+export function certainPairs<T extends Matchable>(items: T[], apart: Set<string> = new Set(), pictured: ReadonlySet<string> = NO_PHOTOS): { a: T; b: T }[] {
   const byName = new Map<string, T[]>();
   for (const i of items) {
     if (i.status !== 'open' || i.title.trim() === '' || !i.locationId) continue;
@@ -146,16 +157,18 @@ export function certainPairs<T extends Matchable>(items: T[], apart: Set<string>
   }
   const out: { a: T; b: T }[] = [];
   for (const list of byName.values()) {
-    for (let x = 0; x < list.length; x += 1) for (let y = x + 1; y < list.length; y += 1) if (!apart.has(pairKey(list[x]!.id, list[y]!.id)) && certain(list[x]!, list[y]!)) out.push({ a: list[x]!, b: list[y]! });
+    for (let x = 0; x < list.length; x += 1) for (let y = x + 1; y < list.length; y += 1) if (!apart.has(pairKey(list[x]!.id, list[y]!.id)) && certain(list[x]!, list[y]!, pictured)) out.push({ a: list[x]!, b: list[y]! });
   }
   return out;
 }
 
 /**
  * Merging every certain pair in one pass: which item goes onto which. Three of the same become one:
- * each goes straight onto the one kept, and nothing merges twice.
+ * each goes straight onto the one kept, and nothing merges twice. One with no photo never brings two
+ * that each have their own together: once it holds a photo, it counts as having one.
  */
-export function mergeAllPlan<T extends Matchable & Pick<Item, 'companyId' | 'assignedTo' | 'number' | 'createdAt'> & Partial<Pick<Item, 'damage'>>>(pairs: { a: T; b: T }[]): { keep: T; gone: T }[] {
+export function mergeAllPlan<T extends Matchable & Pick<Item, 'companyId' | 'assignedTo' | 'number' | 'createdAt'> & Partial<Pick<Item, 'damage'>>>(pairs: { a: T; b: T }[], pictured: ReadonlySet<string> = NO_PHOTOS): { keep: T; gone: T }[] {
+  const holds = new Set(pictured);
   const at = new Map<string, T>();
   const byId = new Map<string, T>();
   const top = (i: T): T => {
@@ -169,9 +182,10 @@ export function mergeAllPlan<T extends Matchable & Pick<Item, 'companyId' | 'ass
     const x = top(a);
     const y = top(b);
     // Two that met through a third one still have to be the same for certain.
-    if (x.id === y.id || !certain(x, y)) continue;
+    if (x.id === y.id || !certain(x, y, holds)) continue;
     const [keep, gone] = keeperOf(x, y);
     at.set(gone.id, keep);
+    if (holds.has(gone.id)) holds.add(keep.id);
   }
   return [...at.keys()].map((id) => ({ keep: top(byId.get(id)!), gone: byId.get(id)! }));
 }
