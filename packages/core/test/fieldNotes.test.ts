@@ -190,7 +190,7 @@ describe('the new marks', () => {
     expect(markShapes(line, 400, 400).some((s) => s.type === 'path' && s.stroke === MARK_COLORS.blue)).toBe(true);
     const [stroke, ...rest] = markShapes(glow, 400, 400);
     expect(rest).toHaveLength(0);
-    expect(stroke).toMatchObject({ type: 'path', stroke: 'rgba(255, 214, 10, 0.42)' });
+    expect(stroke).toMatchObject({ type: 'path', stroke: 'rgba(245, 195, 68, 0.38)' });
   });
   it('picks, moves and reshapes them', () => {
     expect(markAt([line], [0.5, 0.21], 400, 400)).toBe(0);

@@ -92,74 +92,95 @@ describe('titles', () => {
 });
 
 describe('marks', () => {
-  it('draws marks at any size, each line with a faint halo under it so it shows on any wall', () => {
-    const [boxHalo, box] = markShapes({ tool: 'box', color: 'red', from: [0.5, 0.5], to: [0.25, 0.25] }, 400, 300);
-    expect(box).toMatchObject({ type: 'rect', x: 100, y: 75, width: 100, height: 75, stroke: '#D70015' });
-    expect(boxHalo).toMatchObject({ type: 'rect', x: 100, y: 75, stroke: 'rgba(0, 0, 0, 0.22)' });
-    // The halo is only a little wider than the line: a faint edge, not an outline.
-    const extra = (boxHalo as { strokeWidth: number }).strokeWidth - (box as { strokeWidth: number }).strokeWidth;
-    expect(extra).toBeGreaterThan(0);
-    expect(extra).toBeLessThan((box as { strokeWidth: number }).strokeWidth * 0.4);
-    const [circleHalo, circle] = markShapes({ tool: 'circle', color: 'white', from: [0, 0], to: [1, 1] }, 200, 100);
-    expect(circle).toMatchObject({ type: 'ellipse', cx: 100, cy: 50, rx: 100, ry: 50, stroke: '#FFFFFF' });
-    expect(circleHalo).toMatchObject({ type: 'ellipse', stroke: 'rgba(0, 0, 0, 0.4)' });
-    // An arrow: both halos first, then the shaft, then a sharp head with its point on the spot.
-    const arrow = markShapes({ tool: 'arrow', color: 'yellow', from: [0, 0], to: [0.5, 0.5] }, 100, 100);
-    expect(arrow.map((a) => a.type)).toEqual(['path', 'path', 'path', 'path']);
-    expect(arrow[3]).toMatchObject({ fill: '#FFD60A' });
-    expect((arrow[3] as { d: string }).d).toMatch(/^M50 50L.*Z$/);
-    // The shaft stops in the head's notch, so the point stays sharp.
-    expect((arrow[2] as { d: string }).d).toMatch(/^M0 0L4\d(\.\d)? 4\d(\.\d)?$/);
+  /** The mark itself, without the soft shadow (three shapes) and the light edge under each part of it. */
+  const ink = (mark: Mark, width: number, height: number) => {
+    const all = markShapes(mark, width, height);
+    const parts = all.filter((a) => JSON.stringify(a).includes('rgba(19, 32, 40')).length / 3;
+    return { shadow: all.slice(0, parts * 3), edge: all.slice(parts * 3, parts * 4), over: all.slice(parts * 4) };
+  };
+
+  it('draws marks at any size, each line with a soft shadow and a faint light edge so it shows on any wall', () => {
+    const box = ink({ tool: 'box', color: 'red', from: [0.5, 0.5], to: [0.25, 0.25] }, 400, 300);
+    expect(box.over).toHaveLength(1);
+    expect(box.over[0]).toMatchObject({ type: 'rect', x: 100, y: 75, width: 100, height: 75, stroke: '#E0393E' });
+    expect(box.edge[0]).toMatchObject({ type: 'rect', x: 100, y: 75, stroke: 'rgba(255, 255, 255, 0.36)' });
+    // The edge is only a little wider than the line, and the shadow fades out past it.
+    const widths = [...box.shadow, ...box.edge, ...box.over].map((a) => (a as { strokeWidth: number }).strokeWidth);
+    expect(widths).toEqual([...widths].sort((a, b) => b - a));
+    expect(widths[3]! - widths[4]!).toBeLessThan(widths[4]! * 0.5);
+    const circle = ink({ tool: 'circle', color: 'white', from: [0, 0], to: [1, 1] }, 200, 100);
+    expect(circle.over[0]).toMatchObject({ type: 'ellipse', cx: 100, cy: 50, rx: 100, ry: 50, stroke: '#FFFFFF' });
+    // White has a dark edge.
+    expect(circle.edge[0]).toMatchObject({ type: 'ellipse', stroke: 'rgba(27, 42, 51, 0.28)' });
   });
 
-  it('sets a note in a square label centered where it was placed', () => {
-    const [halo, labelBox, words] = markShapes({ tool: 'text', color: 'black', at: [0.5, 0.5], text: 'Rubs the hood' }, 390, 520);
-    expect(halo).toMatchObject({ type: 'rect', fill: 'rgba(255, 255, 255, 0.5)' });
-    expect(labelBox).toMatchObject({ type: 'rect', fill: '#000000', stroke: 'none' });
+  it('draws an arrow in one shape, from a thin tail to a head with its point on the spot', () => {
+    const { over } = ink({ tool: 'arrow', color: 'yellow', from: [0.1, 0.5], to: [0.9, 0.5] }, 400, 400);
+    expect(over).toHaveLength(1);
+    expect(over[0]).toMatchObject({ type: 'path', fill: '#F5C344' });
+    const points = (over[0] as { d: string }).d.slice(1, -1).split('L').map((p) => p.split(' ').map(Number) as [number, number]);
+    expect(points[0]).toEqual([360, 200]);
+    // Head corners, neck and tail, each narrower than the one before.
+    const half = points.slice(1, 4).map(([, y]) => Math.abs(y - 200));
+    expect(half[0]!).toBeGreaterThan(half[1]!);
+    expect(half[1]!).toBeGreaterThan(half[2]!);
+    expect(points[3]![0]).toBe(40);
+    // A short arrow has a small head: never more than half its length.
+    const short = ink({ tool: 'arrow', color: 'red', from: [0.5, 0.5], to: [0.52, 0.5] }, 400, 400).over[0] as { d: string };
+    const back = short.d.split('L')[1]!.split(' ').map(Number)[0]!;
+    expect(208 - back).toBeLessThanOrEqual(4.1);
+  });
+
+  it('sets a note in a rounded label centered where it was placed', () => {
+    const { over, edge } = ink({ tool: 'text', color: 'black', at: [0.5, 0.5], text: 'Rubs the hood' }, 390, 520);
+    const [labelBox, words] = over;
+    expect(edge[0]).toMatchObject({ type: 'rect', fill: 'rgba(255, 255, 255, 0.72)' });
+    expect(labelBox).toMatchObject({ type: 'rect', fill: '#0B1114', stroke: 'none' });
     const { x, width, height, rx } = labelBox as { x: number; width: number; height: number; rx: number };
     expect(x + width / 2).toBeCloseTo(195, 0);
-    expect(width).toBeGreaterThan(textWidth('Rubs the hood', 14.8));
-    // Square, not a pill.
-    expect(rx).toBeLessThan(height / 6);
-    expect(words).toMatchObject({ type: 'text', x: 195, text: 'Rubs the hood', fill: '#FFFFFF', anchor: 'middle' });
+    expect(width).toBeGreaterThan(textWidth('Rubs the hood', 14.04));
+    // Softly rounded, not a square and not a pill.
+    expect(rx).toBeGreaterThan(height / 6);
+    expect(rx).toBeLessThan(height / 2.5);
+    expect(words).toMatchObject({ type: 'text', text: 'Rubs the hood', fill: '#FFFFFF', anchor: 'middle' });
+    expect((words as { x: number }).x).toBeCloseTo(195, 0);
   });
 
   it('points a note at the work with an arrow from the edge of its label', () => {
-    const shapes = markShapes({ tool: 'text', color: 'red', at: [0.3, 0.2], text: 'Caulk', to: [0.7, 0.8] }, 400, 400);
-    // Halos, then the shaft, the head, the label and its words.
-    expect(shapes.map((s) => s.type)).toEqual(['path', 'path', 'rect', 'path', 'path', 'rect', 'text']);
-    const head = shapes[4] as { d: string; fill: string };
-    expect(head.d).toMatch(/^M280 320L/);
-    expect(head.fill).toBe('#D70015');
-    const label = shapes[5] as { x: number; y: number; width: number; height: number };
-    // The shaft starts just past the label's edge, not under the words.
-    const [sx, sy] = (shapes[3] as { d: string }).d.slice(1).split('L')[0]!.split(' ').map(Number);
+    const { over } = ink({ tool: 'text', color: 'red', at: [0.3, 0.2], text: 'Caulk', to: [0.7, 0.8] }, 400, 400);
+    // The arrow, then the label and its words.
+    expect(over.map((s) => s.type)).toEqual(['path', 'rect', 'text']);
+    const arrow = over[0] as { d: string; fill: string };
+    expect(arrow.d).toMatch(/^M280 320L/);
+    expect(arrow.fill).toBe('#E0393E');
+    const label = over[1] as { x: number; y: number; width: number; height: number };
+    // The tail starts just past the label's edge, not under the words.
+    const [sx, sy] = arrow.d.split('L')[3]!.split(' ').map(Number);
     expect(sy).toBeGreaterThan(label.y + label.height);
     expect(sx).toBeGreaterThan(label.x);
-    expect(shapes[6]).toMatchObject({ text: 'Caulk', x: 120 });
+    expect(over[2]).toMatchObject({ text: 'Caulk' });
+    expect((over[2] as { x: number }).x).toBeCloseTo(120, 0);
     // Pointing at a spot under its own words: just the label.
-    expect(markShapes({ tool: 'text', color: 'red', at: [0.5, 0.5], text: 'Caulk', to: [0.51, 0.5] }, 400, 400).map((s) => s.type)).toEqual(['rect', 'rect', 'text']);
+    expect(ink({ tool: 'text', color: 'red', at: [0.5, 0.5], text: 'Caulk', to: [0.51, 0.5] }, 400, 400).over.map((s) => s.type)).toEqual(['rect', 'text']);
   });
 
-  it('draws a measurement like a dimension on the plans: a bar and an arrowhead at each end, and the size in a label', () => {
-    const shapes = markShapes({ tool: 'measure', color: 'red', from: [0.1, 0.5], to: [0.9, 0.5], text: '24 inches' }, 400, 300);
-    expect(shapes.map((s) => s.type)).toEqual(['path', 'path', 'path', 'rect', 'path', 'path', 'path', 'rect', 'text']);
-    expect(shapes[4]).toMatchObject({ d: 'M40 150L360 150M40 156.6L40 143.4M360 156.6L360 143.4', stroke: '#D70015' });
-    expect(shapes[5]).toMatchObject({ fill: '#D70015' });
-    expect((shapes[5] as { d: string }).d).toMatch(/^M40 150L/);
-    expect((shapes[6] as { d: string }).d).toMatch(/^M360 150L/);
-    expect(shapes[7]).toMatchObject({ type: 'rect', fill: '#D70015' });
-    expect(shapes[8]).toMatchObject({ text: '24 inches', anchor: 'middle', x: 200, fill: '#FFFFFF' });
-    // With no size typed, just the line, its ends and its arrowheads.
-    expect(markShapes({ tool: 'measure', color: 'red', from: [0.1, 0.5], to: [0.9, 0.5], text: ' ' }, 400, 300)).toHaveLength(6);
+  it('draws a measurement like a dimension on the plans: a slim line, a bar at each end, and the size in a label', () => {
+    const { over } = ink({ tool: 'measure', color: 'red', from: [0.1, 0.5], to: [0.9, 0.5], text: '24 inches' }, 400, 300);
+    expect(over.map((s) => s.type)).toEqual(['path', 'rect', 'text']);
+    expect(over[0]).toMatchObject({ d: 'M40 150L360 150M40 154.8L40 145.2M360 154.8L360 145.2', stroke: '#E0393E' });
+    expect(over[1]).toMatchObject({ type: 'rect', fill: '#E0393E' });
+    expect(over[2]).toMatchObject({ text: '24 inches', anchor: 'middle', x: 200, fill: '#FFFFFF' });
+    // With no size typed, just the line and its ends.
+    expect(ink({ tool: 'measure', color: 'red', from: [0.1, 0.5], to: [0.9, 0.5], text: ' ' }, 400, 300).over).toHaveLength(1);
   });
 
-  it('draws a numbered spot as a plain dot with its number in the middle', () => {
-    const [halo, dot, number] = markShapes({ tool: 'number', color: 'yellow', at: [0.5, 0.5], n: 3 }, 400, 300);
-    expect(dot).toMatchObject({ type: 'ellipse', cx: 200, cy: 150, fill: '#FFD60A', stroke: 'none' });
-    expect(halo).toMatchObject({ type: 'ellipse', cx: 200, cy: 150, fill: 'rgba(0, 0, 0, 0.4)' });
-    expect((halo as { rx: number }).rx).toBeGreaterThan((dot as { rx: number }).rx);
-    expect(number).toMatchObject({ type: 'text', x: 200, text: '3', anchor: 'middle', fill: '#1C1C1E' });
+  it('draws a numbered spot as a dot ringed in white with its number in the middle', () => {
+    const { over, edge } = ink({ tool: 'number', color: 'yellow', at: [0.5, 0.5], n: 3 }, 400, 300);
+    const [dot, number] = over;
+    expect(dot).toMatchObject({ type: 'ellipse', cx: 200, cy: 150, fill: '#F5C344', stroke: 'none' });
+    expect(edge[0]).toMatchObject({ type: 'ellipse', cx: 200, cy: 150, fill: '#FFFFFF' });
+    expect((edge[0] as { rx: number }).rx).toBeGreaterThan((dot as { rx: number }).rx);
+    expect(number).toMatchObject({ type: 'text', x: 200, text: '3', anchor: 'middle', fill: '#1B2A33' });
     const spots: Mark[] = [
       { tool: 'number', color: 'red', at: [0.1, 0.1], n: 1 },
       { tool: 'arrow', color: 'red', from: [0, 0], to: [0.5, 0.5] },
@@ -387,11 +408,11 @@ describe('the lists that go to the subs', () => {
     expect(page.body).toContain('<th>Photo</th>');
     expect(page.body).toContain('<img src="data:image/jpeg;base64,AAAA"');
     expect(page.body).toContain('viewBox="0 0 1000 1333" preserveAspectRatio="xMidYMid slice"');
-    expect(page.body).toMatch(/<ellipse [^>]*stroke="#D70015"/);
+    expect(page.body).toMatch(/<ellipse [^>]*stroke="#E0393E"/);
     // A numbered spot is a dot with its number centered; a size is set in a label.
-    expect(page.body).toMatch(/<ellipse [^>]*stroke="none"[^>]*fill="#D70015"\/>/);
+    expect(page.body).toMatch(/<ellipse [^>]*stroke="none"[^>]*fill="#E0393E"\/>/);
     expect(page.body).toMatch(/<text [^>]*text-anchor="middle">1<\/text>/);
-    expect(page.body).toMatch(/<rect [^>]*rx="[\d.]+" stroke="none" stroke-width="0" fill="#D70015"/);
+    expect(page.body).toMatch(/<rect [^>]*rx="[\d.]+" stroke="none" stroke-width="0" fill="#E0393E"/);
     expect(page.body).toMatch(/<text [^>]*fill="#FFFFFF"[^>]*text-anchor="middle">24 inches<\/text>/);
     // A tall photo stops at the most the line allows.
     expect(page.body).toContain('style="height:1.45in"');

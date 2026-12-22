@@ -303,8 +303,8 @@ const styles = StyleSheet.create({
   degrees: { width: 76, height: 44, justifyContent: 'center' },
   track: { flex: 1, height: TRACK, justifyContent: 'center' },
   tick: { position: 'absolute', width: 1, marginLeft: -0.5, backgroundColor: 'rgba(247, 245, 236, 0.45)' },
-  thumb: { position: 'absolute', top: 6, bottom: 6, width: 3, backgroundColor: colors.onDark },
+  thumb: { position: 'absolute', top: 6, bottom: 6, width: 4, borderRadius: 2, backgroundColor: colors.onDark },
   buttons: { height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  button: { height: 40, minWidth: 96, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: 'rgba(247, 245, 236, 0.22)' },
+  button: { height: 40, minWidth: 96, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 20, backgroundColor: 'rgba(247, 245, 236, 0.1)' },
   off: { opacity: 0.35 },
 });

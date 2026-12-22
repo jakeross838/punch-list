@@ -4,38 +4,50 @@
 // height), drawn over it at any size, and never burned into the picture, so the original is always
 // kept and a mark can be changed later.
 //
-// The look is a plain, professional one, like a drawing marked up by hand in red: solid lines with
-// round ends, a sharp arrowhead, and words set in a square label in the mark's color. A thin, faint
-// halo under each mark keeps it clear on a white wall or a dark floor without reading as an outline.
+// The look is a fine ink pen, not a paint program: softened colors, slim lines, an arrow that swells
+// from a thin tail into its head, and words in a rounded label. A faint light edge and a soft shadow
+// lift each mark off the photo, so it reads on a white wall or a dark floor without a hard outline.
 
 import { tidyTitle } from './titles';
 import type { Mark, MarkColor, MarkPoint } from './types';
 
 export const MARK_COLORS: Record<MarkColor, string> = {
-  red: '#D70015',
-  orange: '#F56300',
-  yellow: '#FFD60A',
-  green: '#1F9D3D',
-  blue: '#0A66D6',
+  red: '#E0393E',
+  orange: '#EE7B30',
+  yellow: '#F5C344',
+  green: '#2E9E6B',
+  blue: '#2F7FC4',
   white: '#FFFFFF',
-  black: '#000000',
+  black: '#0B1114',
 };
 
 export const MARK_COLOR_NAMES: Record<MarkColor, string> = { red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', blue: 'Blue', white: 'White', black: 'Black' };
 
 /** The words on a label or a spot in each color. */
-export const MARK_INK: Record<MarkColor, string> = { red: '#FFFFFF', orange: '#FFFFFF', yellow: '#1C1C1E', green: '#FFFFFF', blue: '#FFFFFF', white: '#1C1C1E', black: '#FFFFFF' };
+export const MARK_INK: Record<MarkColor, string> = { red: '#FFFFFF', orange: '#FFFFFF', yellow: '#1B2A33', green: '#FFFFFF', blue: '#FFFFFF', white: '#1B2A33', black: '#FFFFFF' };
 
-/** The faint halo under each mark: dark under light colors, light under black. */
-const HALO: Record<MarkColor, string> = {
-  red: 'rgba(0, 0, 0, 0.22)',
-  orange: 'rgba(0, 0, 0, 0.3)',
-  green: 'rgba(0, 0, 0, 0.3)',
-  blue: 'rgba(0, 0, 0, 0.3)',
-  yellow: 'rgba(0, 0, 0, 0.4)',
-  white: 'rgba(0, 0, 0, 0.4)',
-  black: 'rgba(255, 255, 255, 0.5)',
+/** The hairline around each mark: a faint light edge, stronger around black, and dark around white. */
+const LIGHT_EDGE = 'rgba(255, 255, 255, 0.36)';
+const EDGE: Record<MarkColor, string> = {
+  red: LIGHT_EDGE,
+  orange: LIGHT_EDGE,
+  yellow: LIGHT_EDGE,
+  green: LIGHT_EDGE,
+  blue: LIGHT_EDGE,
+  white: 'rgba(27, 42, 51, 0.28)',
+  black: 'rgba(255, 255, 255, 0.72)',
 };
+/** The ring around a numbered spot. */
+const ringOf = (color: MarkColor) => (color === 'white' ? 'rgba(27, 42, 51, 0.5)' : '#FFFFFF');
+
+/** The soft shadow under every mark, built up from wide to narrow: how much wider than the mark, and the ink. */
+const SHADOW: [spread: number, ink: string][] = [
+  [0.0135, 'rgba(19, 32, 40, 0.04)'],
+  [0.0085, 'rgba(19, 32, 40, 0.06)'],
+  [0.0045, 'rgba(19, 32, 40, 0.09)'],
+];
+/** How far below the mark its shadow falls. */
+const SHADOW_DROP = 0.0016;
 
 /**
  * The standard words for a note, one tap each, so the same thing is called the same on every
@@ -47,19 +59,21 @@ export const QUICK_NOTES = ['Touch up', 'Caulk', 'Patch', 'Clean', 'Scratch', 'C
  * Sizes as fractions of the photo's shorter side, so marks look the same at any size: a thumbnail
  * is the photo in small, with lines kept just thick enough to see.
  */
-export const STROKE = 0.0095;
-export const TEXT_SIZE = 0.038;
-/** How much wider the halo is than the line on it. */
-const HALO_WIDTH = 0.0026;
-/** An arrowhead's length and half its width, in line widths, and how deep the notch in its back is. */
-const HEAD_LENGTH = 4.6;
-const HEAD_HALF = 2.15;
-const HEAD_NOTCH = 0.28;
+export const STROKE = 0.0082;
+export const TEXT_SIZE = 0.036;
+/** How much wider the hairline is than the line it goes around. */
+const EDGE_WIDTH = 0.0034;
+/** An arrow in line widths: its head's length and half its width, half the shaft at the tail and at the head, and how far the head's back leans in. */
+const HEAD_LENGTH = 5.4;
+const HEAD_HALF = 2.35;
+const TAIL_HALF = 0.22;
+const NECK_HALF = 0.72;
+const HEAD_LEAN = 0.2;
 /** Half the length of the bar across each end of a measurement. */
-const END_BAR = 0.022;
+const END_BAR = 0.016;
 /** How wide a highlight is, and how much of the photo shows through it. */
-const HIGHLIGHT = 0.062;
-const SEE_THROUGH = 0.42;
+const HIGHLIGHT = 0.058;
+const SEE_THROUGH = 0.38;
 /** The radius of a numbered spot. */
 const SPOT = 0.027;
 /** A drag shorter than this (a fraction of the shorter side) was a tap, not a mark. */
@@ -110,13 +124,17 @@ function sizes(width: number, height: number) {
   return {
     short,
     strokeWidth,
-    halo: HALO_WIDTH * short,
+    edge: EDGE_WIDTH * short,
     fontSize: round(Math.max(2, TEXT_SIZE * short)),
   };
 }
 
-/** A mark's shapes in two layers: every halo goes under every line, so a halo never crosses a line. */
+/** A mark's shapes in layers: every shadow, then every hairline, then the marks, so none crosses another's line. */
 interface Layers {
+  short: number;
+  /** How much wider the hairline is than what it goes around. */
+  edge: number;
+  shadow: MarkShape[];
   under: MarkShape[];
   over: MarkShape[];
 }
@@ -127,38 +145,32 @@ function seeThrough(hex: string): string {
   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${SEE_THROUGH})`;
 }
 
-/** A line, with its halo under it. */
-function stroked(l: Layers, shape: Extract<MarkShape, { type: 'path' | 'ellipse' | 'rect' }>, color: MarkColor, halo: number): void {
-  l.under.push({ ...shape, stroke: HALO[color], strokeWidth: round(shape.strokeWidth + halo) });
+/** A line, with its hairline and shadow under it. */
+function stroked(l: Layers, shape: Extract<MarkShape, { type: 'path' | 'ellipse' | 'rect' }>, color: MarkColor): void {
+  for (const [spread, ink] of SHADOW) l.shadow.push({ ...shape, stroke: ink, strokeWidth: round(shape.strokeWidth + l.edge + spread * l.short) });
+  l.under.push({ ...shape, stroke: EDGE[color], strokeWidth: round(shape.strokeWidth + l.edge) });
   l.over.push(shape);
 }
 
-/** A solid shape in the mark's color, like an arrowhead, with its halo. Its corners are rounded by a thin line around it. */
-function filled(l: Layers, d: string, color: MarkColor, halo: number, edge: number): void {
-  l.under.push({ type: 'path', d, stroke: HALO[color], strokeWidth: round(edge + halo), fill: HALO[color] });
-  l.over.push({ type: 'path', d, stroke: MARK_COLORS[color], strokeWidth: round(edge), fill: MARK_COLORS[color] });
+/** A solid shape in the mark's color, like an arrow. Its corners are rounded by a thin line around it. */
+function filled(l: Layers, d: string, color: MarkColor, corner: number): void {
+  for (const [spread, ink] of SHADOW) l.shadow.push({ type: 'path', d, stroke: ink, strokeWidth: round(corner + l.edge + spread * l.short), fill: ink });
+  l.under.push({ type: 'path', d, stroke: EDGE[color], strokeWidth: round(corner + l.edge), fill: EDGE[color] });
+  l.over.push({ type: 'path', d, stroke: MARK_COLORS[color], strokeWidth: round(corner), fill: MARK_COLORS[color] });
 }
 
-/** A sharp arrowhead with its tip at x, y, pointing along ux, uy, and the point in its notch, where a shaft ends. */
-function arrowhead(x: number, y: number, ux: number, uy: number, length: number, half: number): { d: string; notch: [number, number] } {
-  const [bx, by] = [x - ux * length, y - uy * length];
-  const [nx, ny] = [-uy * half, ux * half];
-  const notch: [number, number] = [round(x - ux * length * (1 - HEAD_NOTCH)), round(y - uy * length * (1 - HEAD_NOTCH))];
-  return {
-    d: `M${round(x)} ${round(y)}L${round(bx + nx)} ${round(by + ny)}L${notch[0]} ${notch[1]}L${round(bx - nx)} ${round(by - ny)}Z`,
-    notch,
-  };
-}
-
-/** An arrow from x1, y1 to its tip at x2, y2: the shaft stops in the head's notch, so the tip stays sharp. */
-function arrow(l: Layers, [x1, y1]: [number, number], [x2, y2]: [number, number], color: MarkColor, strokeWidth: number, halo: number): void {
+/** An arrow from x1, y1 to its tip at x2, y2, in one shape: a thin tail that swells into the head. */
+function arrow(l: Layers, [x1, y1]: [number, number], [x2, y2]: [number, number], color: MarkColor, strokeWidth: number): void {
   const len = Math.hypot(x2 - x1, y2 - y1) || 1;
   const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len];
-  const length = Math.min(HEAD_LENGTH * strokeWidth, len * 0.6);
-  const half = length * (HEAD_HALF / HEAD_LENGTH);
-  const head = arrowhead(x2, y2, ux, uy, length, half);
-  stroked(l, { type: 'path', d: `M${round(x1)} ${round(y1)}L${head.notch[0]} ${head.notch[1]}`, stroke: MARK_COLORS[color], strokeWidth }, color, halo);
-  filled(l, head.d, color, halo, strokeWidth * 0.3);
+  // A short arrow is a small arrow: the head never takes more than half of it.
+  const w = Math.min(strokeWidth, (len * 0.5) / HEAD_LENGTH);
+  const head = HEAD_LENGTH * w;
+  /** A point so far back from the tip along the arrow, and so far to one side. */
+  const at = (back: number, side: number) => `${round(x2 - ux * back - uy * side)} ${round(y2 - uy * back + ux * side)}`;
+  const neck = head * (1 - HEAD_LEAN);
+  const d = `M${at(0, 0)}L${at(head, HEAD_HALF * w)}L${at(neck, NECK_HALF * w)}L${at(len, TAIL_HALF * w)}L${at(len, -TAIL_HALF * w)}L${at(neck, -NECK_HALF * w)}L${at(head, -HEAD_HALF * w)}Z`;
+  filled(l, d, color, w * 0.55);
 }
 
 /** Where a label sits: a box centered on x, y around its words. */
@@ -170,8 +182,8 @@ export interface LabelBox {
 }
 
 function labelBox(x: number, y: number, text: string, fontSize: number): LabelBox {
-  const height = round(fontSize * 1.6);
-  const width = round(textWidth(text, fontSize) + fontSize * 0.95);
+  const height = round(fontSize * 1.72);
+  const width = round(textWidth(text, fontSize) + fontSize * 1.2);
   return { x: round(x - width / 2), y: round(y - height / 2), width, height };
 }
 
@@ -188,16 +200,17 @@ function noteBox(mark: { at: MarkPoint; text: string }, width: number, height: n
 
 const middle = (box: LabelBox): [number, number] => [round(box.x + box.width / 2), round(box.y + box.height / 2)];
 
-/** Words set in a square label in the mark's color, centered on x, y. */
-function label(l: Layers, x: number, y: number, text: string, color: MarkColor, fontSize: number, halo: number): LabelBox {
+/** Words set in a rounded label in the mark's color, centered on x, y. */
+function label(l: Layers, x: number, y: number, text: string, color: MarkColor, fontSize: number): LabelBox {
   const box = labelBox(x, y, text, fontSize);
-  const rx = round(Math.max(1, fontSize * 0.12));
-  const e = round(halo / 2);
-  l.under.push({ type: 'rect', x: box.x - e, y: box.y - e, width: box.width + 2 * e, height: box.height + 2 * e, rx: rx + e, stroke: 'none', strokeWidth: 0, fill: HALO[color] });
-  l.over.push(
-    { type: 'rect', x: box.x, y: box.y, width: box.width, height: box.height, rx, stroke: 'none', strokeWidth: 0, fill: MARK_COLORS[color] },
-    { type: 'text', x: round(x), y: centered(y, fontSize), text, fill: MARK_INK[color], fontSize, anchor: 'middle' },
-  );
+  const rx = round(fontSize * 0.46);
+  const grown = (by: number, fill: string, drop = 0): MarkShape => {
+    const e = round(by / 2);
+    return { type: 'rect', x: round(box.x - e), y: round(box.y - e + drop), width: round(box.width + 2 * e), height: round(box.height + 2 * e), rx: round(rx + e), stroke: 'none', strokeWidth: 0, fill };
+  };
+  for (const [spread, ink] of SHADOW) l.shadow.push(grown(l.edge + spread * l.short, ink, round(SHADOW_DROP * l.short)));
+  l.under.push(grown(l.edge * 0.9, EDGE[color]));
+  l.over.push(grown(0, MARK_COLORS[color]), { type: 'text', x: round(x), y: centered(y, fontSize), text, fill: MARK_INK[color], fontSize, anchor: 'middle' });
   return box;
 }
 
@@ -211,16 +224,16 @@ function leavesBox(box: LabelBox, [tx, ty]: [number, number]): [number, number] 
 
 /** The pixels to draw one mark on a photo shown at width by height. */
 export function markShapes(mark: Mark, width: number, height: number): MarkShape[] {
-  const { short, strokeWidth, halo, fontSize } = sizes(width, height);
+  const { short, strokeWidth, edge, fontSize } = sizes(width, height);
   const stroke = MARK_COLORS[mark.color];
   const px = ([x, y]: MarkPoint): [number, number] => [round(x * width), round(y * height)];
-  const l: Layers = { under: [], over: [] };
+  const l: Layers = { short, edge, shadow: [], under: [], over: [] };
 
   switch (mark.tool) {
     case 'pen': {
       const pts = mark.points.map(px);
       if (pts.length === 0) return [];
-      stroked(l, { type: 'path', d: smoothPath(pts), stroke, strokeWidth }, mark.color, halo);
+      stroked(l, { type: 'path', d: smoothPath(pts), stroke, strokeWidth }, mark.color);
       break;
     }
     case 'highlight': {
@@ -231,12 +244,12 @@ export function markShapes(mark: Mark, width: number, height: number): MarkShape
       break;
     }
     case 'arrow':
-      arrow(l, px(mark.from), px(mark.to), mark.color, strokeWidth, halo);
+      arrow(l, px(mark.from), px(mark.to), mark.color, strokeWidth);
       break;
     case 'line': {
       const [x1, y1] = px(mark.from);
       const [x2, y2] = px(mark.to);
-      stroked(l, { type: 'path', d: `M${x1} ${y1}L${x2} ${y2}`, stroke, strokeWidth }, mark.color, halo);
+      stroked(l, { type: 'path', d: `M${x1} ${y1}L${x2} ${y2}`, stroke, strokeWidth }, mark.color);
       break;
     }
     case 'circle': {
@@ -246,7 +259,6 @@ export function markShapes(mark: Mark, width: number, height: number): MarkShape
         l,
         { type: 'ellipse', cx: round((x1 + x2) / 2), cy: round((y1 + y2) / 2), rx: round(Math.abs(x2 - x1) / 2), ry: round(Math.abs(y2 - y1) / 2), stroke, strokeWidth },
         mark.color,
-        halo,
       );
       break;
     }
@@ -254,12 +266,12 @@ export function markShapes(mark: Mark, width: number, height: number): MarkShape
       const [x1, y1] = px(mark.from);
       const [x2, y2] = px(mark.to);
       const rect = { type: 'rect' as const, x: Math.min(x1, x2), y: Math.min(y1, y2), width: round(Math.abs(x2 - x1)), height: round(Math.abs(y2 - y1)) };
-      stroked(l, { ...rect, rx: round(strokeWidth * 0.6), stroke, strokeWidth }, mark.color, halo);
+      stroked(l, { ...rect, rx: round(Math.min(strokeWidth * 2.2, rect.width / 2, rect.height / 2)), stroke, strokeWidth }, mark.color);
       break;
     }
     case 'measure': {
-      // Drawn like a dimension on the plans: a bar across each end, an arrowhead into each bar,
-      // and the size in a label in the middle of the line.
+      // Drawn like a dimension on the plans: a slim line with a short bar across each end, and the
+      // size in a label in the middle.
       const [x1, y1] = px(mark.from);
       const [x2, y2] = px(mark.to);
       const len = Math.hypot(x2 - x1, y2 - y1) || 1;
@@ -267,25 +279,20 @@ export function markShapes(mark: Mark, width: number, height: number): MarkShape
       const bar = END_BAR * short;
       const [nx, ny] = [-uy * bar, ux * bar];
       const end = (x: number, y: number) => `M${round(x + nx)} ${round(y + ny)}L${round(x - nx)} ${round(y - ny)}`;
-      const length = Math.min(HEAD_LENGTH * 0.8 * strokeWidth, len * 0.3);
-      const half = length * (HEAD_HALF / HEAD_LENGTH);
-      stroked(l, { type: 'path', d: `M${x1} ${y1}L${x2} ${y2}${end(x1, y1)}${end(x2, y2)}`, stroke, strokeWidth }, mark.color, halo);
-      filled(l, arrowhead(x1, y1, -ux, -uy, length, half).d, mark.color, halo, strokeWidth * 0.3);
-      filled(l, arrowhead(x2, y2, ux, uy, length, half).d, mark.color, halo, strokeWidth * 0.3);
+      stroked(l, { type: 'path', d: `M${x1} ${y1}L${x2} ${y2}${end(x1, y1)}${end(x2, y2)}`, stroke, strokeWidth: round(strokeWidth * 0.8) }, mark.color);
       const text = mark.text.trim();
-      if (text) label(l, round((x1 + x2) / 2), round((y1 + y2) / 2), text, mark.color, round(fontSize * 0.92), halo);
+      if (text) label(l, round((x1 + x2) / 2), round((y1 + y2) / 2), text, mark.color, round(fontSize * 0.92));
       break;
     }
     case 'number': {
-      // A spot: a dot in the mark's color with its number in the middle.
+      // A spot: a dot in the mark's color, ringed in white, with its number in the middle.
       const [cx, cy] = px(mark.at);
       const r = round(Math.max(2, SPOT * short));
       const size = round(r * 1.1);
-      l.under.push({ type: 'ellipse', cx, cy, rx: round(r + halo / 2), ry: round(r + halo / 2), stroke: 'none', strokeWidth: 0, fill: HALO[mark.color] });
-      l.over.push(
-        { type: 'ellipse', cx, cy, rx: r, ry: r, stroke: 'none', strokeWidth: 0, fill: stroke },
-        { type: 'text', x: cx, y: centered(cy, size), text: String(mark.n), fill: MARK_INK[mark.color], fontSize: size, anchor: 'middle' },
-      );
+      const dot = (by: number, fill: string, drop = 0): MarkShape => ({ type: 'ellipse', cx, cy: round(cy + drop), rx: round(r + by / 2), ry: round(r + by / 2), stroke: 'none', strokeWidth: 0, fill });
+      for (const [spread, ink] of SHADOW) l.shadow.push(dot(edge * 1.9 + spread * short, ink, round(SHADOW_DROP * short)));
+      l.under.push(dot(edge * 1.9, ringOf(mark.color)));
+      l.over.push(dot(0, stroke), { type: 'text', x: cx, y: centered(cy, size), text: String(mark.n), fill: MARK_INK[mark.color], fontSize: size, anchor: 'middle' });
       break;
     }
     case 'text': {
@@ -301,17 +308,17 @@ export function markShapes(mark: Mark, width: number, height: number): MarkShape
         // Pointing somewhere past the label's own edge: the arrow, then the label over its start.
         if (left > gap + HEAD_LENGTH * strokeWidth) {
           const [ux, uy] = [(tip[0] - start[0]) / left, (tip[1] - start[1]) / left];
-          arrow(l, [start[0] + ux * gap, start[1] + uy * gap], tip, mark.color, strokeWidth, halo);
+          arrow(l, [start[0] + ux * gap, start[1] + uy * gap], tip, mark.color, strokeWidth);
         }
       }
-      label(l, x, y, mark.text, mark.color, fontSize, halo);
+      label(l, x, y, mark.text, mark.color, fontSize);
       break;
     }
     default:
       // A kind of mark from a newer version of the app: left off rather than drawn wrong.
       return [];
   }
-  return [...l.under, ...l.over];
+  return [...l.shadow, ...l.under, ...l.over];
 }
 
 /** A line through the points, rounded between them so a finger's path draws smooth. */

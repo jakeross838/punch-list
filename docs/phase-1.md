@@ -508,6 +508,13 @@ The same say so covers this half and its database change (`..._days_materials_da
 - The Claude key: one photo into many items, reading the plans, exact selections, and Claude's check of the likely duplicates all wait on it.
 - Every item now needs days and a time before a company can confirm it. If that is too much to ask of the small ones, say so.
 
+## Markup that does not look like a paint program (22 December 2026)
+
+Jake: "Can we also make the markup feature not look like microsoft paint, little bit more aestetic". Every tool works as before; only the look changed.
+
+- **The marks:** softened colors, slimmer lines, an arrow in one shape that swells from a thin tail into its head, words in a rounded label, a measurement as a slim line with a short bar at each end, and numbered spots ringed in white. A faint light edge and a soft shadow lift each mark off the photo. A photo marked up before takes the new look by itself, since marks are kept apart from the picture; the printed lists and the companies' pages draw them the same way.
+- **The screen:** round tool buttons with the one in hand filled in, round color dots with a ring around the one in hand, and a picked mark with a thin frame and round handles. The words, size and crop controls match.
+
 ## Rounds 3 to 5 (rebuilt on 8 November 2026)
 
 The item by item list for Rounds 3 to 5 was lost when the build session ran long, so it was rebuilt from the round names, and Jake said go. Each round is built and checked the same way as Rounds 1 and 2, and any database or server change goes live only once Jake says to.

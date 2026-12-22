@@ -2,12 +2,14 @@
 // used most first: a circle, an arrow, a rectangle, a straight line, Text (words anywhere, or words
 // that point at the work with an arrow), Draw and Highlight, then a measurement with its size written
 // out and numbered spots for several places with the same work. A tap on the photo with any of them
-// puts words there: tap and type. A shape just drawn shows its squares, ready to be dragged into place
+// puts words there: tap and type. A shape just drawn shows its handles, ready to be dragged into place
 // or stretched; drawing the next one carries on as if it were not picked. Tap any mark to change it
-// later: drag it somewhere else, drag a square to change its shape, give it another color, change its
+// later: drag it somewhere else, drag a handle to change its shape, give it another color, change its
 // words or delete it. Undo and Redo sit at the top, the way Apple's Markup has them. The
 // tool and color picked last carry over to the next photo. Next keeps the photo as it is when
 // nothing was drawn. The marks are kept apart from the picture, so the original is never changed.
+// The controls are round and quiet, so the photo is what stands out: the tool in hand is the one filled
+// in, and the color in hand has a ring around it.
 // Crop, at the end of the row, turns the photo, levels it and keeps a box of it (CropView): a new picture is
 // made, the marks move with it, and the photo as it was stays with the item, removed.
 
@@ -86,13 +88,16 @@ const keep = (change: Partial<typeof kept>) => void Object.assign(kept, change);
 const SLOP = 6;
 
 const LINE_HEIGHT = 40;
-const TOOLS_HEIGHT = 58;
-const COLORS_HEIGHT = 46;
-const TOOL_WIDTH = 66;
-const TOOL_GAP = 2;
+const TOOLS_HEIGHT = 70;
+const COLORS_HEIGHT = 48;
+const TOOL_WIDTH = 60;
+/** The round button of a tool, and a color's dot and the ring around the one in hand. */
+const TOOL_ROUND = 44;
+const DOT = 24;
+const RING = 34;
 
-/** A square on a picked mark for a part that drags on its own, and the room around a picked mark's frame. */
-const GRIP = 14;
+/** A round handle on a picked mark for a part that drags on its own, and the room around a picked mark's frame. */
+const GRIP = 16;
 const FRAME_PAD = 6;
 
 /** What a finger on the photo does, from the moment it touches to the moment it lifts. */
@@ -102,7 +107,7 @@ interface Touch {
   end: (lifted: boolean) => void;
 }
 
-/** A finger on the photo: pressed and not moved yet, drawing a new mark, or dragging the picked one or one of its squares. */
+/** A finger on the photo: pressed and not moved yet, drawing a new mark, or dragging the picked one or one of its handles. */
 type Gesture =
   | { kind: 'press'; at: MarkPoint; x: number; y: number }
   | { kind: 'draw' }
@@ -181,7 +186,7 @@ export function MarkupEditor({
     latest.current = { state, tool, color: ink, width: shown.width, height: shown.height, aspect };
   });
 
-  // A touch on the picked mark drags it, and on one of its squares changes its shape. Anywhere else,
+  // A touch on the picked mark drags it, and on one of its handles changes its shape. Anywhere else,
   // a drag draws a new mark and a tap picks the mark under the finger, puts down a numbered spot or
   // words to type, or lets go of the mark picked.
   const [touch] = useState<Touch>(() => {
@@ -422,7 +427,7 @@ export function MarkupEditor({
       <View style={styles.area} onLayout={(e) => setBox({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
         {box.width > 0 ? (
           <View style={{ position: 'absolute', left: shown.left, top: shown.top, width: shown.width, height: shown.height }}>
-            <Image source={{ uri: picture.uri }} style={{ width: shown.width, height: shown.height }} contentFit="fill" accessibilityIgnoresInvertColors testID="markup-photo" />
+            <Image source={{ uri: picture.uri }} style={[styles.photo, { width: shown.width, height: shown.height }]} contentFit="fill" accessibilityIgnoresInvertColors testID="markup-photo" />
             <MarkLayer marks={drawn} width={shown.width} height={shown.height} />
             {selected ? <Picked mark={selected} width={shown.width} height={shown.height} /> : null}
             <Canvas touch={touch} />
@@ -569,7 +574,9 @@ export function MarkupEditor({
                 testID={`color-${c}`}
                 style={styles.swatchHit}
               >
-                <View style={[styles.swatch, { backgroundColor: MARK_COLORS[c] }, c === 'black' ? styles.swatchBlack : null, inkShown === c ? styles.swatchOn : null]} />
+                <View style={[styles.ring, inkShown === c ? styles.ringOn : null]}>
+                  <View style={[styles.dot, { backgroundColor: MARK_COLORS[c] }, c === 'black' ? styles.dotBlack : null]} />
+                </View>
               </Touchable>
             ))}
           </View>
@@ -607,10 +614,12 @@ function ToolButton({ label, icon, on, onPress, testID }: { label: string; icon:
       accessibilityLabel={label}
       aria-selected={on}
       testID={testID}
-      style={[styles.tool, on ? styles.toolOn : null]}
+      style={styles.tool}
     >
-      <Icon name={icon} size={22} color={colors.onDark} weight={on ? 'medium' : 'regular'} />
-      <Text variant="stamp" color={on ? colors.onDark : colors.onDarkQuiet} numberOfLines={1}>
+      <View style={[styles.toolRound, on ? styles.toolOn : null]}>
+        <Icon name={icon} size={21} color={on ? colors.bar : colors.onDark} weight={on ? 'medium' : 'regular'} />
+      </View>
+      <Text variant="caption1" weight={on ? '600' : '400'} color={on ? colors.onDark : colors.onDarkQuiet} numberOfLines={1}>
         {label}
       </Text>
     </Touchable>
@@ -620,14 +629,14 @@ function ToolButton({ label, icon, on, onPress, testID }: { label: string; icon:
 function LineButton({ label, onPress, testID }: { label: string; onPress: () => void; testID: string }) {
   return (
     <Touchable feedback="opacity" onPress={onPress} accessibilityRole="button" testID={testID} style={styles.lineButton}>
-      <Text variant="button" color={colors.onDark}>
+      <Text variant="subheadline" weight="600" color={colors.onDark}>
         {label}
       </Text>
     </Touchable>
   );
 }
 
-/** The picked mark: a dashed frame around it and a square on each part that drags on its own. */
+/** The picked mark: a thin frame around it and a round handle on each part that drags on its own. */
 function Picked({ mark, width, height }: { mark: Mark; width: number; height: number }) {
   const px = ([x, y]: MarkPoint): [number, number] => [x * width, y * height];
   let frame: { x: number; y: number; width: number; height: number } | null = null;
@@ -642,9 +651,7 @@ function Picked({ mark, width, height }: { mark: Mark; width: number; height: nu
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="markup-picked">
       {frame ? (
-        <View style={[styles.frame, { left: frame.x, top: frame.y, width: frame.width, height: frame.height }]}>
-          <View style={styles.frameDash} />
-        </View>
+        <View style={[styles.frame, { left: frame.x, top: frame.y, width: frame.width, height: frame.height }]} />
       ) : null}
       {markHandles(mark).map(({ handle, at }) => {
         const [x, y] = px(at);
@@ -658,41 +665,43 @@ function Picked({ mark, width, height }: { mark: Mark; width: number; height: nu
 const WEB_CANVAS = Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none', cursor: 'crosshair' } as object) : null;
 
 
-/** The edge of a square control on the dark photo. */
-const EDGE = 'rgba(247, 245, 236, 0.22)';
+/** What a control rests on: a little lighter than the screen, with no line around it. */
+const REST = 'rgba(247, 245, 236, 0.1)';
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bar },
   bar: { height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 },
   barSide: { flex: 1, height: 44, justifyContent: 'center' },
   barRight: { alignItems: 'flex-end' },
-  history: { flexDirection: 'row', gap: 4 },
-  barIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  history: { flexDirection: 'row', gap: 8 },
+  barIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: REST },
   off: { opacity: 0.35 },
-  next: { height: 36, paddingHorizontal: 14, backgroundColor: colors.onDark, alignItems: 'center', justifyContent: 'center' },
+  next: { height: 36, paddingHorizontal: 18, borderRadius: 18, backgroundColor: colors.onDark, alignItems: 'center', justifyContent: 'center' },
   area: { flex: 1 },
+  photo: { borderRadius: 10 },
   canvas: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 },
   controls: { paddingTop: 2 },
   line: { height: LINE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   lineText: { flex: 1 },
-  lineButton: { height: 32, paddingHorizontal: 12, justifyContent: 'center', borderWidth: 1, borderColor: EDGE },
+  lineButton: { height: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center', backgroundColor: REST },
   toolRow: { flexGrow: 0, height: TOOLS_HEIGHT },
-  tools: { height: TOOLS_HEIGHT, flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: TOOL_GAP, paddingHorizontal: 8 },
-  tool: { width: TOOL_WIDTH, height: 54, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  toolOn: { backgroundColor: colors.darkChipOn },
+  tools: { height: TOOLS_HEIGHT, flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  tool: { width: TOOL_WIDTH, alignItems: 'center', gap: 5 },
+  toolRound: { width: TOOL_ROUND, height: TOOL_ROUND, borderRadius: TOOL_ROUND / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: REST },
+  toolOn: { backgroundColor: colors.onDark },
   colors: { height: COLORS_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   swatchHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  swatch: { width: 26, height: 26 },
-  swatchBlack: { borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.5)' },
-  swatchOn: { borderWidth: 2.5, borderColor: colors.black, outlineWidth: 2, outlineColor: colors.white, outlineStyle: 'solid' },
-  frame: { position: 'absolute', borderWidth: 1, borderColor: 'rgba(19, 32, 40, 0.6)' },
-  frameDash: { position: 'absolute', left: -1, top: -1, right: -1, bottom: -1, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.white },
-  grip: { position: 'absolute', width: GRIP, height: GRIP, backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.bar, boxShadow: '0 1px 3px rgba(0, 0, 0, 0.45)' },
-  panel: { gap: 10, paddingTop: 12, paddingBottom: 12, backgroundColor: '#1C1C1E' },
+  ring: { width: RING, height: RING, borderRadius: RING / 2, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
+  ringOn: { borderColor: colors.onDark },
+  dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
+  dotBlack: { borderWidth: 1, borderColor: 'rgba(247, 245, 236, 0.5)' },
+  frame: { position: 'absolute', borderRadius: 4, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.8)', boxShadow: '0 0 3px rgba(19, 32, 40, 0.5)' },
+  grip: { position: 'absolute', width: GRIP, height: GRIP, borderRadius: GRIP / 2, backgroundColor: colors.white, boxShadow: '0 1px 4px rgba(19, 32, 40, 0.55)' },
+  panel: { gap: 10, paddingTop: 12, paddingBottom: 12, backgroundColor: colors.bar },
   chips: { flexDirection: 'row', gap: 8, paddingHorizontal: 16 },
-  chip: { height: 36, paddingHorizontal: 12, justifyContent: 'center', borderWidth: 1, borderColor: EDGE },
-  chipOn: { backgroundColor: colors.white },
+  chip: { height: 36, paddingHorizontal: 15, borderRadius: 18, justifyContent: 'center', backgroundColor: REST },
+  chipOn: { backgroundColor: colors.onDark },
   entry: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16 },
-  input: { ...fieldFont('body'), flex: 1, minWidth: 0, height: 44, paddingHorizontal: 12, color: colors.onDark, backgroundColor: colors.darkChip, borderWidth: 1, borderColor: EDGE, outlineWidth: 0 },
+  input: { ...fieldFont('body'), flex: 1, minWidth: 0, height: 44, paddingHorizontal: 16, borderRadius: 22, color: colors.onDark, backgroundColor: REST, outlineWidth: 0 },
   panelButton: { height: 44, paddingHorizontal: 8, justifyContent: 'center' },
 });
