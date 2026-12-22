@@ -478,6 +478,10 @@ Jake walked the first job himself on 17 and 18 December with build 19 (45 items 
 - **The description** asks for anything the title does not say, not where. **The checklist** is put away (nobody had used one); one already on an item still shows.
 - **One photo, many items:** with no marks on a photo, Claude is asked for everything that clearly still needs doing, and each other thing becomes a draft to check, in the wording the company already uses. Off until the Claude key is set.
 
+**Checked:** 462 unit tests (22 new), both type checks, lint, the 90 function checks, 160 of the phone's writes through the database's rules (Part Done and a next step among them), the database checks, the companies' pages and the station, and the walk through the preview, 91 steps, as it goes out and with every part on, with no errors. Not seen on a phone.
+
+**To put it live,** once Jake says so: the companies' pages first (an older page leaves a line or a highlight off a photo, and does not know the new colors), then the `ai` function, then build 20.
+
 **Waiting on Jake**
 
 - The Claude key: one photo into many items, reading the plans for locations and companies, and the closer duplicate check all wait on it.

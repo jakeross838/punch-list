@@ -442,6 +442,16 @@ async function main(): Promise<void> {
     await api.addCompanyToJob(jobId, tile, carpentry);
     await api.createItem(blank({ jobId, locationId: laundry, title: 'Grout the laundry floor', companyId: tile }));
   });
+  let doneHalf = '';
+  let nextStep = '';
+  await step('part of an item is done, and the next step waits on what is left', async () => {
+    const both = await api.createItem(blank({ jobId, locationId: laundry, title: 'Install switch and wall plate', companyId: sms }));
+    doneHalf = await api.createItem(blank({ jobId, locationId: laundry, title: 'Install switch', companyId: sms, source: 'copy', status: 'complete', completedBy: sam.id, completedAt: new Date().toISOString() }));
+    await api.updateItem(both, { title: 'Install wall plate', markedDoneAt: null });
+    nextStep = await api.createItem(blank({ jobId, locationId: laundry, title: 'Paint touch up', companyId: tile, ready: false, waitingOnItems: [both], source: 'copy' }));
+    await api.addPhotos([{ jobId, itemId: nextStep, uri: 'file:///tmp/a.jpg', width: 3024, height: 4032, marks: [{ tool: 'highlight', color: 'yellow', points: [[0.1, 0.1], [0.4, 0.1]] }, { tool: 'line', color: 'blue', from: [0.1, 0.5], to: [0.4, 0.5] }] }]);
+    await api.updateItem(both, { status: 'complete', completedBy: sam.id, completedAt: new Date().toISOString() });
+  });
   await step('Sam cannot delete the job: the app stops it first', async () => {
     let stopped = false;
     try {
@@ -488,7 +498,9 @@ async function main(): Promise<void> {
   check("a company's page in Spanish, the others in English", `select string_agg(language, ',' order by language) from (select distinct language from public.companies where org = ${lit(ORG)}) x`, 'en,es');
   check("the Spanish one is the one changed", `select language from public.companies where id = ${lit(sms)}`, 'es');
   check('every row on the job is the company\'s', `select count(*) from public.items where job_id = ${lit(jobId)} and org <> ${lit(ORG)}`, '0');
-  check('every item numbered in the order it arrived', `select string_agg(number::text, ',' order by number) from public.items where job_id = ${lit(jobId)}`, '1,2,3,4,5,6,7,8,9');
+  check('every item numbered in the order it arrived', `select string_agg(number::text, ',' order by number) from public.items where job_id = ${lit(jobId)}`, '1,2,3,4,5,6,7,8,9,10,11,12');
+  check('the part that is done is complete, by Sam', `select status || ',' || (completed_by = ${lit(sam.id)})::text from public.items where id = ${lit(doneHalf)}`, 'complete,true');
+  check('the next step is ready once what it waits on is complete', `select ready::text || ',' || cardinality(waiting_on_items) from public.items where id = ${lit(nextStep)}`, 'true,0');
   check(
     "work for someone on the team needs no company",
     `select (company_id is null)::text || ',' || (assigned_to = ${lit(sam.id)})::text || ',' || unfinished::text from public.items where job_id = ${lit(jobId)} and title = 'Order towel bar'`,
