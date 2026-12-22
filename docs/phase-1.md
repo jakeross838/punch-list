@@ -497,6 +497,10 @@ The same say so covers this half and its database change (`..._days_materials_da
 - **Duplicates say how sure they are:** Certain, Likely or Possible. The job shows Duplicates when there are certain ones, and one tap merges them all. Nothing merges by itself: two spots in one room can carry the same words, so a person looks first, and no photo or comment is lost.
 - **Exact selections:** Job Setup keeps the job's selections and specs. When Claude fills in an item it may name one, and the app keeps it only when it is in the specs word for word.
 
+**Live on 22 December 2026:** the database change (20261222051311), `company-page` version 7, `ai` version 8, `send-email` version 4, the companies' pages, and build 21 on TestFlight, all from 9e4298de. Checked after: a company's days, time and confirmation on a real list inside a transaction that was undone; the security advisors have nothing new. The sync service was found taken down for inactivity and was put back up (`setup.md`, PowerSync).
+
+**Checked:** 484 unit tests, both type checks, lint, 91 function checks, 165 of the phone's writes, the database checks, the companies' pages and the station, the big job within its budgets, and the walk through the app, 97 of 97 steps both as it goes out and with everything on. Not checked on a real phone.
+
 **The crowd test** (`npm run test:stress`): twenty people, each on their own connection through the access rules, save 800 items and photos at once; then ten phones at five companies answer while all twenty keep editing; then two people merge the same duplicates at the same moment. Nothing lost, no number given twice, nothing stuck, one of each left. It found one thing to fix: titles with the same numbers in another order ("from wall 2 to 3", "from wall 3 to 2") counted as the same name. Numbers now keep their order.
 
 **Waiting on Jake**

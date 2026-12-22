@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://unpkg.com/@powersync/cli-schemas@latest/json-schema/service-config.json
 #
 # The PowerSync Cloud instance (project Punch List, instance Production). Set up in docs/setup.md.
-# The one secret, the powersync_role password, comes from the environment and is kept only in local/.
+# The one secret, the powersync_role password, is kept by PowerSync itself since the first deploy.
 
 _type: cloud
 name: Production
@@ -13,7 +13,7 @@ replication:
       # The Supabase database's direct connection, as the read only powersync_role made at setup.
       uri: postgresql://powersync_role@db.ulwewwyhestgxpxdiwme.supabase.co:5432/postgres
       password:
-        secret: !env POWERSYNC_DATABASE_PASSWORD
+        secret_ref: default_password
       sslmode: verify-full
 
 client_auth:
