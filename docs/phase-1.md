@@ -591,3 +591,16 @@ The item by item list for Rounds 3 to 5 was lost when the build session ran long
 **Duplicates go by the photos (22 December 2026, build 24).** Two items with the same name, room and company were called certain duplicates, so Merge All would have folded several spots in one room into one item. Now two items that each have their own photo are never certain: the job's Duplicates row and Merge All leave them alone, Find Duplicates shows the two photos side by side, and Claude, when it is on, compares the photos. A person still says Merge or Not the Same. Checked: 506 unit tests, the function checks, and the whole preview walk (100 steps).
 
 Live the same day: `ai` version 11 and build 24, from 7fbabb9.
+
+## Plans from a file, and everything can be edited (24 December 2026, build 25)
+
+Jake: "the upload plans feature only lets you upload a pic not a file", and "There's also no way to edit or delete rooms, I'd check edit-ability everywhere."
+
+- **Add a Plan takes a file.** Choose a File opens Files for the plan PDF or a picture; Choose From Photos is still there. A PDF's pages show as small pictures: tap the floor plans, then say which level each one is. The pages are drawn on the phone with the iPhone's own PDF reader (`apps/mobile/modules/plan-pages`), so a set of any size works and only the pages picked go up. Read the Plans does the same with a PDF over 30 MB, too big to send whole.
+- **A plan's level changes** in Plans, under More, with Undo.
+- **Locations are edited where they are:** hold one down on the job, or More in its own list, for its name, number, level and Remove from Job. A location with open items asks where they go first, moves them and comes off in one step, and Undo puts it all back. A whole level comes off in Job Setup once nothing on it is open.
+- **What else could not be changed, and now can:** a photo comes off an item; a trade is renamed or removed (Trades, in Item Form); a standard title is reworded, moved to another trade or removed; a company comes off the list once it is on no open job. Each has Undo, and adding a removed trade, title or company again by name brings the old one back.
+- **Left as they are on purpose:** a comment can be taken back but not reworded, and people are switched off, not deleted, so the history stays true. An Admin or a Project Manager changes locations; a Superintendent can only add them (the database's own rule).
+- **Messages show over sheets.** On the iPhone a sheet covers the whole app, so a message sent while one was open, a save that failed or an Undo, was hidden behind it. Whatever is on top now shows it: a sheet, a screen that opens as one, the camera or the markup screen, above the keyboard.
+- Checked: 506 unit tests, the type checks, lint, the function checks, 175 live writes against a real database, and the whole preview walk (102 steps). The iPhone's own PDF drawing cannot be run here; its first run is build 25.
+- No database change. The `ai` function has the new help answers in the repository; it goes live with the next release that needs it, since Claude is still off.

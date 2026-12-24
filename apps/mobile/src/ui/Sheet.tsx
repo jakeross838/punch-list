@@ -11,6 +11,7 @@ import { askToDiscard } from './discard';
 import { useFeedback } from './Feedback';
 import { useSheetPresence } from './presence';
 import { SheetHeader } from './SheetHeader';
+import { SheetToast } from './Toast';
 
 export interface SheetProps {
   visible: boolean;
@@ -43,6 +44,7 @@ export function Sheet({ visible, onClose, title, left, right, children, testID, 
       <View style={{ flex: 1, backgroundColor: colors.grouped }} testID={testID}>
         <SheetHeader title={title} left={guard(left)} right={guard(right)} />
         {children}
+        <SheetToast visible={visible} />
       </View>
     </Modal>
   );

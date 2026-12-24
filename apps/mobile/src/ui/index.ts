@@ -3,6 +3,7 @@ export { CompleteCircle } from './CompleteCircle';
 export { DateField } from './DateField';
 export { dayHeading, dayOf, isBeforeToday, isoFromDate, longDate, shortDate, timeOf, todayIso, weekdayDate, whenOf } from './dates';
 export { FeedbackProvider, useFeedback } from './Feedback';
+export { ScreenToast, SheetToast } from './Toast';
 export { haptic } from './haptics';
 export { Icon } from './Icon';
 export type { IconName } from './icons';

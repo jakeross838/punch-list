@@ -17,6 +17,7 @@ import { MenuButton } from './Menu';
 import type { BarButton, BarItem, PageProps, PageScroll } from './page-types';
 import { SearchField } from './SearchField';
 import { Text } from './Text';
+import { ScreenToast } from './Toast';
 import { Touchable } from './Touchable';
 
 function barItem(item: BarItem, tone: 'dark' | 'light') {
@@ -218,6 +219,7 @@ export function Page({
       </View>
       {hasBottom ? <BottomButtons buttons={bottom!} inset={tab ? 12 : insets.bottom} /> : null}
       {tab ? <TabBar {...tab} /> : null}
+      {sheet ? <ScreenToast /> : null}
     </View>
   );
 }

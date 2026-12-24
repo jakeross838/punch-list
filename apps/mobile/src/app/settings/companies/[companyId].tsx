@@ -3,7 +3,7 @@
 // on; everyone else can look. A page in Spanish has its list's lines translated by Claude.
 
 import { isAdmin, type Contact } from '@punch/core';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { CompanyRecordCard } from '@/components/CompanyRecordCard';
 import { ContactSheet } from '@/components/ContactSheet';
@@ -61,6 +61,20 @@ function CompanyDetail({ companyId }: { companyId: string }) {
     const clean = name.trim().replace(/\s+/g, ' ');
     if (admin && clean !== '' && clean !== company.name) data.updateCompany(company.id, { name: clean }).catch(() => undefined);
   });
+
+  /** Off the list of companies, once it is on no open job. */
+  async function remove() {
+    const { id, name: was } = company!;
+    try {
+      await data.updateCompany(id, { active: false });
+      haptic.heavy();
+      router.back();
+      feedback.toast({ message: `Removed ${was}`, action: { label: 'Undo', onPress: () => void data.updateCompany(id, { active: true }) } });
+    } catch (e) {
+      haptic.warning();
+      feedback.toast({ message: e instanceof Error && e.message ? e.message : 'It was not removed. Try again.' });
+    }
+  }
 
   /** Their email and phone, and whether the lists go to them. The icon says by email or by text. */
   const detail = (c: Contact) => [[c.email, c.phone].filter(Boolean).join(' · '), c.getsLists ? '' : 'Does not get the lists'].filter(Boolean).join('\n');
@@ -145,6 +159,11 @@ function CompanyDetail({ companyId }: { companyId: string }) {
               testID={`contact-off-${c.id}`}
             />
           ))}
+        </ListSection>
+      ) : null}
+      {admin ? (
+        <ListSection footer="Its finished work stays in the history. Add it again by name to bring it back.">
+          <ListRow title="Remove Company" tone="destructive" onPress={() => void remove()} testID="company-remove-all" />
         </ListSection>
       ) : null}
       <ContactSheet companyId={company.id} companyName={company.name} contact={open?.contact ?? null} visible={!!open} onClose={() => setOpen(null)} />

@@ -50,7 +50,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fieldFont } from '@/constants/theme';
-import { fitPhoto, haptic, Icon, leaveOrConfirm, MarkLayer, Text, TEXT_LARGEST, Touchable, useFeedback, type IconName } from '@/ui';
+import { fitPhoto, haptic, Icon, leaveOrConfirm, MarkLayer, SheetToast, Text, TEXT_LARGEST, Touchable, useFeedback, type IconName } from '@/ui';
 import { CropControls, CropFrame } from './CropView';
 import { cropPicture, type Picture } from './cropPicture';
 import { markupReducer, newMark, pickedMark, sameMarks, shownMarks, startMarkup } from './markupEdits';
@@ -583,6 +583,7 @@ export function MarkupEditor({
         </View>
       )}
 
+      <SheetToast visible above={150} />
     </KeyboardAvoidingView>
   );
 }

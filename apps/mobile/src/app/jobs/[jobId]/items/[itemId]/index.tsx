@@ -341,6 +341,27 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
     setMarking(null);
   }
 
+  /** The photo shown comes off the item. It is kept, so Undo puts it back. */
+  function removePhoto() {
+    const gone = photo;
+    if (!gone) return;
+    feedback.actionSheet({
+      message: item.companyId ? "It comes off the item and the company's page." : 'It comes off the item.',
+      actions: [
+        {
+          label: 'Remove Photo',
+          destructive: true,
+          onPress: () => {
+            haptic.heavy();
+            void data.updatePhoto(gone.id, { removed: true });
+            setShown((n) => Math.max(0, Math.min(n, photos.length - 2)));
+            feedback.toast({ message: 'Photo removed', action: { label: 'Undo', onPress: () => void data.updatePhoto(gone.id, { removed: false }) } });
+          },
+        },
+      ],
+    });
+  }
+
   /** The photo without its marks, marked up again, as a new item in the same location to fill in. */
   async function newFromPhoto(marks: Mark[], picture?: Picture) {
     const from = reusing;
@@ -694,6 +715,12 @@ function ItemDetail({ jobId, item, from }: { jobId: string; item: Item; from: 'u
               </Text>
             </Touchable>
           ) : null}
+          <Touchable feedback="opacity" onPress={removePhoto} accessibilityRole="button" accessibilityLabel="Remove Photo" testID="remove-photo" style={styles.photoAction}>
+            <Icon name="trash" size={15} color={colors.destructive} />
+            <Text variant="button" color={colors.destructive}>
+              Remove
+            </Text>
+          </Touchable>
         </View>
       ) : null}
 

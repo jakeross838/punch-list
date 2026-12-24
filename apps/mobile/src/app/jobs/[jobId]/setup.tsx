@@ -34,7 +34,7 @@ import { askClaude, useClaudeReady } from '@/ai/claude';
 import { troubleMessage } from '@/ai/claudeErrors';
 import { useCanReadPlans } from '@/ai/readPlans';
 import { DragList } from '@/components/DragList';
-import { CompanySheet, JobExtras, JobFields, LevelSheet, levelKey, LocationSheet, type LevelChoice, type Pairing } from '@/components/SetupSheets';
+import { CompanySheet, JobExtras, JobFields, LevelSheet, LocationSheet, useLevelChoices, type Pairing } from '@/components/SetupSheets';
 import { useAddTrade } from '@/components/useAddTrade';
 import { useData } from '@/data/api';
 import {
@@ -80,11 +80,7 @@ export default function SetupScreen() {
   const [newLevels, setNewLevels] = useState<string[]>([]);
   const locations = data.useLocations(jobId);
   const groups = useMemo(() => locationGroups(locations.filter((l) => l.active)), [locations]);
-  const levelChoices = useMemo<LevelChoice[]>(() => {
-    const rooms = groups.filter((g) => !g.shared).map((g) => ({ name: g.name, floor: g.locations[0]?.floor ?? null, kind: 'room' as LocationKind }));
-    const fresh = newLevels.filter((n) => !rooms.some((r) => r.name.toLowerCase() === n.toLowerCase())).map((n) => ({ name: n, floor: n, kind: 'room' as LocationKind }));
-    return [...rooms, ...fresh, { name: SHARED_GROUP, floor: null, kind: 'shared' as LocationKind }].map((l) => ({ ...l, key: levelKey(l) }));
-  }, [groups, newLevels]);
+  const levelChoices = useLevelChoices(jobId, newLevels);
 
   return (
     <Page title="Job Setup" backLabel={job?.name} subtitle={admin ? undefined : 'Only an admin or a project manager changes this.'} tab={{ active: 'jobs', jobId }}>
@@ -207,6 +203,7 @@ function RoomsTab({
   const feedback = useFeedback();
   const canRead = useCanReadPlans();
   const locations = data.useLocations(jobId);
+  const items = data.useItems(jobId);
   // Putting the locations in walk order: drag the lines at the end of each row.
   const [ordering, setOrdering] = useState(false);
   // The level whose Add row the keyboard goes to next: one just added, or just given its first location.
@@ -267,6 +264,34 @@ function RoomsTab({
     feedback.toast({ message: `${plural(added, 'area', 'areas')} added outside and across the house` });
   }
 
+  /** A level and its locations come off the job together, once none has open items. */
+  function removeLevel(group: LocationGroup<Location>) {
+    const ids = group.locations.map((l) => l.id);
+    const open = items.filter((i) => i.status === 'open' && ids.includes(i.locationId)).length;
+    if (open > 0) {
+      feedback.toast({ message: `${group.name} has ${plural(open, 'open item', 'open items')}. Finish ${open === 1 ? 'it' : 'them'} or move ${open === 1 ? 'it' : 'them'} first.` });
+      return;
+    }
+    const set = async (active: boolean) => {
+      for (const id of ids) await data.updateLocation(id, { active });
+    };
+    feedback.actionSheet({
+      title: `Remove ${group.name}?`,
+      message: `Its ${plural(ids.length, 'location comes', 'locations come')} off the job. Completed items stay in the history.`,
+      actions: [
+        {
+          label: 'Remove Level',
+          destructive: true,
+          onPress: () => {
+            haptic.heavy();
+            void set(false);
+            feedback.toast({ message: `Removed ${group.name}`, action: { label: 'Undo', onPress: () => void set(true) } });
+          },
+        },
+      ],
+    });
+  }
+
   function levelMenu(group: LocationGroup<Location>) {
     const live = groups.flatMap((g) => g.locations);
     const move = (by: -1 | 1) => {
@@ -285,6 +310,7 @@ function RoomsTab({
         { label: group.locations[0]?.floor === null ? 'Name This Level' : 'Rename Level', onPress: () => onRename(group) },
         ...(at > 0 ? [{ label: 'Move Up', onPress: () => move(-1) }] : []),
         ...(at >= 0 && at < levels.length - 1 ? [{ label: 'Move Down', onPress: () => move(1) }] : []),
+        { label: 'Remove Level', destructive: true, onPress: () => setTimeout(() => removeLevel(group), 350) },
       ],
     });
   }

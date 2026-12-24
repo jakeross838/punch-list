@@ -17,6 +17,8 @@ import {
   type CustomField,
   type CustomFieldKind,
   type FormSettings,
+  type StandardTitle,
+  type Trade,
 } from '@punch/core';
 import { router } from 'expo-router';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -98,7 +100,7 @@ export default function ItemFormScreen() {
           </ListSection>
 
           <ListSection header="Trades" footer="Lists keep each trade's items together, in this order.">
-            <ListRow title="Trade Order" value={String(trades.length)} accessory="chevron" onPress={() => setTradesOpen(true)} testID="trade-order" />
+            <ListRow title="Trades" value={String(trades.length)} accessory="chevron" onPress={() => setTradesOpen(true)} testID="trade-order" />
           </ListSection>
 
           <ListSection header="Titles" footer={featureOn('hours') ? 'Picking a title fills in its company and its usual time.' : 'Picking a title fills in its company.'}>
@@ -245,11 +247,12 @@ function FieldSheet({ visible, field, onClose }: { visible: boolean; field: Cust
   );
 }
 
-/** The trades in the order every list follows: drag the lines at the end of a row to move one. */
+/** The trades in the order every list follows: drag the lines at the end of a row to move one, tap one to rename or remove it. */
 function TradeOrderSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const data = useData();
   const trades = [...data.useTrades()].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   const [dragging, setDragging] = useState(false);
+  const [editing, setEditing] = useState<{ trade: Trade; open: boolean } | null>(null);
   const drop = (key: string, before: string | null) => {
     const rest = trades.filter((t) => t.id !== key);
     const at = before === null ? rest.length : rest.findIndex((t) => t.id === before);
@@ -261,30 +264,73 @@ function TradeOrderSheet({ visible, onClose }: { visible: boolean; onClose: () =
     <Sheet
       visible={visible}
       onClose={onClose}
-      title="Trade Order"
+      title="Trades"
       right={{ label: 'Done', variant: 'prominent', onPress: onClose, testID: 'trade-order-done' }}
       testID="trade-order-sheet"
     >
       <ScrollView scrollEnabled={!dragging} contentContainerStyle={styles.sheetContent}>
-        <ListSection footer="Drag the lines to change the order.">
+        <ListSection footer="Tap a trade to rename or remove it. Drag the lines to change the order.">
           <DragList
             data={trades}
             keyOf={(t) => t.id}
             onDrop={drop}
             onDragging={setDragging}
             testID="trade-order-list"
-            renderRow={(t, handle) => <ListRow title={t.name} right={handle} testID={`trade-${t.id}`} />}
+            renderRow={(t, handle) => <ListRow title={t.name} right={handle} onPress={() => setEditing({ trade: t, open: true })} testID={`trade-${t.id}`} />}
           />
         </ListSection>
       </ScrollView>
+      {editing ? <TradeSheet key={editing.trade.id} trade={editing.trade} visible={editing.open} onClose={() => setEditing((e) => (e ? { ...e, open: false } : e))} /> : null}
+    </Sheet>
+  );
+}
+
+/** One trade: its name everywhere, or off the lists once nothing uses it. */
+function TradeSheet({ trade, visible, onClose }: { trade: Trade; visible: boolean; onClose: () => void }) {
+  const data = useData();
+  const feedback = useFeedback();
+  const [name, setName] = useState(trade.name);
+  const clean = tidyTitle(name);
+  const dirty = clean !== trade.name;
+  const change = async (patch: Parameters<typeof data.updateTrade>[1], said: string, undo?: Parameters<typeof data.updateTrade>[1]) => {
+    try {
+      await data.updateTrade(trade.id, patch);
+      haptic.success();
+      feedback.toast({ message: said, ...(undo ? { action: { label: 'Undo', onPress: () => void data.updateTrade(trade.id, undo) } } : {}) });
+      onClose();
+    } catch (e) {
+      haptic.warning();
+      feedback.toast({ message: e instanceof Error && e.message ? e.message : 'That did not save. Try again.' });
+    }
+  };
+  const save = () => (clean && dirty ? void change({ name: clean }, `Saved ${clean}`) : undefined);
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="Trade"
+      left={{ label: 'Cancel', onPress: onClose, testID: 'trade-cancel' }}
+      right={{ label: 'Save', variant: 'prominent', disabled: !clean || !dirty, onPress: save, testID: 'trade-save' }}
+      dirty={dirty}
+      what="this trade"
+    >
+      <SheetScroll contentContainerStyle={styles.sheetContent}>
+        <ListSection footer="The new name shows on every job.">
+          <ListTextField placeholder="Trade" value={name} onChangeText={setName} autoCapitalize="words" returnKeyType="done" onSubmitEditing={save} accessibilityLabel="Trade name" testID="field-trade" />
+        </ListSection>
+        <ListSection footer="A trade that is in use stays until nothing uses it.">
+          <ListRow title="Remove Trade" tone="destructive" onPress={() => void change({ active: false }, `Removed ${trade.name}`, { active: true })} testID="trade-remove" />
+        </ListSection>
+      </SheetScroll>
     </Sheet>
   );
 }
 
 function TitlesSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const data = useData();
-  const titles = data.useTitles();
+  const titles = data.useTitles().filter((t) => t.approved);
   const trades = data.useTrades();
+  const [editing, setEditing] = useState<{ title: StandardTitle; open: boolean } | null>(null);
   const [query, setQuery] = useState('');
   const [title, setTitle] = useState('');
   const [tradeId, setTradeId] = useState<string | null>(null);
@@ -366,13 +412,64 @@ function TitlesSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
         {groups.map((g) => (
           <ListSection key={g.trade.id} header={g.trade.name}>
             {g.titles.map((t) => (
-              <ListRow key={t.id} title={t.title} />
+              <ListRow key={t.id} title={t.title} accessory="chevron" onPress={() => setEditing({ title: t, open: true })} testID={`title-row-${t.id}`} />
             ))}
           </ListSection>
         ))}
         {groups.length === 0 ? <EmptyState icon="magnifyingglass" title="No Titles" message={q ? `Nothing matches “${query}”.` : 'Add the first standard title.'} /> : null}
       </SheetScroll>
       <OptionPicker visible={picking} title="Trade" options={tradeOptions} value={tradeId} onSelect={setTradeId} onClose={() => setPicking(false)} />
+      {editing ? <TitleSheet key={editing.title.id} title={editing.title} trades={tradeOptions} visible={editing.open} onClose={() => setEditing((e) => (e ? { ...e, open: false } : e))} /> : null}
+    </Sheet>
+  );
+}
+
+/** One standard title: its wording, its trade, or off the list. Items already named with it keep their names. */
+function TitleSheet({ title, trades, visible, onClose }: { title: StandardTitle; trades: Option[]; visible: boolean; onClose: () => void }) {
+  const data = useData();
+  const feedback = useFeedback();
+  const [text, setText] = useState(title.title);
+  const [tradeId, setTradeId] = useState(title.tradeId);
+  const [picking, setPicking] = useState(false);
+  const clean = tidyTitle(text);
+  const dirty = clean !== title.title || tradeId !== title.tradeId;
+  const save = async () => {
+    if (!clean || !dirty) return;
+    try {
+      await data.updateTitle(title.id, { title: clean, tradeId });
+      haptic.success();
+      onClose();
+    } catch (e) {
+      haptic.warning();
+      feedback.toast({ message: e instanceof Error && e.message ? e.message : 'That did not save. Try again.' });
+    }
+  };
+  const remove = () => {
+    haptic.heavy();
+    void data.updateTitle(title.id, { approved: false });
+    feedback.toast({ message: `Removed ${title.title}`, action: { label: 'Undo', onPress: () => void data.updateTitle(title.id, { approved: true }) } });
+    onClose();
+  };
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="Standard Title"
+      left={{ label: 'Cancel', onPress: onClose, testID: 'title-cancel' }}
+      right={{ label: 'Save', variant: 'prominent', disabled: !clean || !dirty, onPress: () => void save(), testID: 'title-save' }}
+      dirty={dirty}
+      what="this title"
+    >
+      <SheetScroll contentContainerStyle={styles.sheetContent}>
+        <ListSection footer="Items already on a job keep the title they have.">
+          <ListTextField placeholder="Title" value={text} onChangeText={setText} autoCapitalize="sentences" returnKeyType="done" onSubmitEditing={() => void save()} accessibilityLabel="Title" testID="field-title-name" />
+          <ListRow title="Trade" value={trades.find((t) => t.value === tradeId)?.label ?? 'Choose'} accessory="chevron" onPress={() => setPicking(true)} testID="title-edit-trade" />
+        </ListSection>
+        <ListSection>
+          <ListRow title="Remove Title" tone="destructive" onPress={remove} testID="title-remove" />
+        </ListSection>
+      </SheetScroll>
+      <OptionPicker visible={picking} title="Trade" options={trades} value={tradeId} onSelect={setTradeId} onClose={() => setPicking(false)} />
     </Sheet>
   );
 }

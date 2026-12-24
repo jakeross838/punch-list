@@ -13,6 +13,7 @@ import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsy
 import { useEffect, useSyncExternalStore } from 'react';
 import { config, isConfigured } from '@/data/config';
 import { supabase } from '@/data/powersync/supabase';
+import { canDrawPages, drawPage } from './planPages';
 import { MOST_PDF_BYTES, MOST_PICTURES, NOTHING_FOUND, NOTHING_ON_LIST, PlanReadError, TOO_BIG, type PickedPlans, type PlanFile, type PlanWays, type SheetPicture } from './planFiles';
 
 const BUCKET = 'photos';
@@ -56,7 +57,7 @@ export function useCanReadPlans(): boolean {
   );
 }
 
-const WAYS: PlanWays = { pdf: true, pictures: true, camera: true, pdfSheets: false };
+const WAYS: PlanWays = { pdf: true, pictures: true, camera: true, pdfSheets: canDrawPages };
 
 export function usePlanWays(): PlanWays {
   return WAYS;
@@ -219,10 +220,10 @@ export async function pickTableFile(): Promise<string | null> {
 
 /**
  * The picture with a level's floor plan, counting from 1, to keep as the job's plan for the level.
- * A page of a PDF cannot be drawn here: a screenshot of it is added in Plans instead.
+ * A page of a PDF is drawn on the phone.
  */
 export async function planSheetPicture(picked: PickedPlans, sheet: number): Promise<SheetPicture | null> {
-  if (picked.kind !== 'pictures') return null;
+  if (picked.kind === 'pdf') return canDrawPages && picked.files[0] ? drawPage(picked.files[0], sheet, 4000) : null;
   const f = picked.files[sheet - 1];
   if (!f) return null;
   if (f.width && f.height) return { uri: f.uri, width: f.width, height: f.height };

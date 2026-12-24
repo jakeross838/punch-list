@@ -377,6 +377,21 @@ async function main(): Promise<void> {
     await api.setJobCompanyTrade(jobId, sparks, electrical, carpentry);
     await api.updateCompany(sparks, { name: 'Sparks Electric LLC' });
   });
+  await step('a trade renamed, removed and brought back; a company and a title off the list and back', async () => {
+    await api.updateTrade(electrical, { name: 'Low Voltage and Alarm' });
+    const spare = await api.addTrade('Fireplace');
+    await api.updateTrade(spare, { active: false });
+    if ((await api.addTrade('fireplace')) !== spare) throw new Error('A removed trade did not come back by its name');
+    let kept = '';
+    await api.updateTrade(carpentry, { active: false }).catch((e: Error) => (kept = e.message));
+    if (!kept) throw new Error('A trade in use came off the lists');
+    const spareCompany = await api.addCompany({ name: 'Spare Company', defaultTradeId: spare });
+    await api.updateCompany(spareCompany, { active: false });
+    await api.updateCompany(spareCompany, { active: true });
+    const title = await api.addTitle({ title: 'Spare title', tradeId: carpentry, hours: null });
+    await api.updateTitle(title, { approved: false });
+    if ((await api.addTitle({ title: 'Spare title', tradeId: carpentry, hours: null })) !== title) throw new Error('A removed title did not come back');
+  });
   await step("a company's page put in Spanish", async () => {
     await api.updateCompany(sms, { language: 'es' });
   });

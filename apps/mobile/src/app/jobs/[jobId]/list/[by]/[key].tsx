@@ -11,6 +11,7 @@
 // job or another.
 
 import {
+  canSetUpJobs,
   assigneeFields,
   assigneeKey,
   assigneeName,
@@ -45,6 +46,7 @@ import { CompanyReportCard } from "@/components/CompanyReportCard";
 import { DragList } from "@/components/DragList";
 import { fieldsOf, useFormOptions } from "@/components/ItemForm";
 import { SelectionBar } from "@/components/SelectionBar";
+import { LocationSheet, useLevelChoices } from "@/components/SetupSheets";
 import { AddTemplateSheet, SaveTemplateSheet } from "@/components/TemplateSheets";
 import { isFilling, useDraftFill } from "@/components/draftFill";
 import { FilterBar } from "@/components/FilterBar";
@@ -131,6 +133,10 @@ export default function GroupScreen() {
   const fill = useDraftFill();
   const me = data.useMe();
   const admin = isAdmin(me);
+  // Changing the location itself: an admin or a project manager.
+  const setsUp = canSetUpJobs(me);
+  const [editing, setEditing] = useState(false);
+  const levels = useLevelChoices(jobId);
   // View Only looks and comments: no picking, adding or pasting.
   const looks = useLooksOnly();
   const copied = useClipboard();
@@ -525,6 +531,9 @@ export default function GroupScreen() {
                       ...(copied ? [{ label: `Paste ${itemsTitle(copied.items.length)}`, icon: "clipboard" as const, onPress: () => void pasteHere(), testID: "list-paste" }] : []),
                     ],
                   },
+                  ...(setsUp
+                    ? [{ actions: [{ label: "Edit or Remove Location", icon: "pencil.tip" as const, onPress: () => setEditing(true), testID: "list-edit-location" }] }]
+                    : []),
                 ],
               },
             ]
@@ -820,6 +829,7 @@ export default function GroupScreen() {
         onClose={() => setSheet(null)}
         footer="A company gets them on its list. Someone on your team gets them on their My Items."
       />
+      {room && setsUp ? <LocationSheet jobId={jobId} locationId={room.id} levels={levels} visible={editing} onClose={() => setEditing(false)} onRemoved={() => router.back()} /> : null}
       {room ? <AddTemplateSheet jobId={jobId} locationId={room.id} visible={sheet === "template"} onClose={() => setSheet(null)} /> : null}
       {admin ? <SaveTemplateSheet jobId={jobId} items={pickedItems} visible={sheet === "save"} onClose={() => setSheet(null)} onSaved={stopPicking} /> : null}
       {room ? (

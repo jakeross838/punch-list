@@ -183,6 +183,21 @@ function setupOnly(state: State): void {
   if (!canSetUpJobs(state.me)) throw new Error('Only an admin or a project manager can change that.');
 }
 
+/** Why a trade cannot come off the lists: what still uses it. Null when nothing does. */
+function tradeUses(state: State, id: string): string | null {
+  const open = state.items.filter((i) => i.tradeId === id && i.status === 'open').length;
+  if (open > 0) return `${open} open ${open === 1 ? 'item uses' : 'items use'} it. Give ${open === 1 ? 'it' : 'them'} another trade first.`;
+  const company = state.companies.find((c) => c.active && c.defaultTradeId === id) ?? state.companies.find((c) => c.active && state.jobCompanies.some((jc) => jc.companyId === c.id && jc.tradeId === id));
+  return company ? `${company.name} does this trade. Change its trade first.` : null;
+}
+
+/** Why a company cannot come off the list: the open jobs it is still on. Null when it is on none. */
+function companyUses(state: State, id: string): string | null {
+  const jobs = state.jobs.filter((j) => !j.closed && (state.jobCompanies.some((jc) => jc.jobId === j.id && jc.companyId === id) || state.items.some((i) => i.jobId === j.id && i.companyId === id && i.status === 'open')));
+  if (jobs.length === 0) return null;
+  return `It is still on ${jobs.slice(0, 2).map((j) => j.name).join(' and ')}${jobs.length > 2 ? ` and ${jobs.length - 2} more` : ''}. Take it off in Job Setup first.`;
+}
+
 /** Admins and project managers see every job, as the database keeps it. */
 const everyJobFor = (person: Person): Person => (person.role === 'admin' || person.role === 'project_manager' ? { ...person, sees: 'all' } : person);
 
@@ -355,7 +370,10 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
         [s.photos, jobId],
       );
     },
-    useTrades: () => useStore().trades,
+    useTrades: () => {
+      const { trades } = useStore();
+      return useMemo(() => trades.filter((t) => t.active !== false), [trades]);
+    },
     useCompanies: () => useStore().companies,
     useContacts: () => useStore().contacts,
     useCompanyLinks: (jobId) => {
@@ -1113,11 +1131,26 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
       if (clean === '') throw new Error('Enter the trade.');
       // One already on the list under that name is the one meant.
       const there = state.trades.find((t) => t.name.trim().toLowerCase() === clean.toLowerCase());
-      if (there) return there.id;
+      if (there) {
+        if (there.active === false) await save({ trades: state.trades.map((t) => (t.id === there.id ? { ...t, active: true } : t)) });
+        return there.id;
+      }
       const id = randomUUID();
-      // After the last one: Trade Order, in Item Form, moves it.
+      // After the last one: Trades, in Item Form, moves it.
       await save({ trades: [...state.trades, { id, name: clean, sortOrder: Math.max(0, ...state.trades.map((t) => t.sortOrder)) + 1 }] });
       return id;
+    },
+    async updateTrade(id, patch) {
+      const state = get();
+      adminOnly(state);
+      const name = patch.name === undefined ? undefined : tidyTitle(patch.name);
+      if (name === '') throw new Error('Enter the trade.');
+      if (name && state.trades.some((t) => t.id !== id && t.name.trim().toLowerCase() === name.toLowerCase())) throw new Error(`${name} is already a trade.`);
+      if (patch.active === false) {
+        const uses = tradeUses(state, id);
+        if (uses) throw new Error(uses);
+      }
+      await save({ trades: state.trades.map((t) => (t.id === id ? { ...t, ...patch, ...(name ? { name } : {}) } : t)) });
     },
     async reorderTrades(orderedIds) {
       const state = get();
@@ -1153,6 +1186,10 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
       const was = state.companies.find((c) => c.id === id);
       if (!was) return;
       if (patch.name !== undefined && patch.name.trim() === '') throw new Error('Give the company a name.');
+      if (patch.active === false) {
+        const uses = companyUses(state, id);
+        if (uses) throw new Error(uses);
+      }
       const renamed = patch.name !== undefined && patch.name !== was.name;
       const holdups = renamed ? new Map(renamedHoldups(state.items, was.name, patch.name!).map((h) => [h.id, h.waitingOn])) : new Map<string, string[]>();
       // The new name shows on every job the company is on.
@@ -1235,6 +1272,12 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
     async addTitle({ title, tradeId, hours }) {
       const state = get();
       adminOnly(state);
+      // One taken off the list before comes back.
+      const was = state.titles.find((t) => !t.approved && t.title.toLowerCase() === title.toLowerCase());
+      if (was) {
+        await save({ titles: state.titles.map((t) => (t.id === was.id ? { ...t, title, tradeId, approved: true } : t)) });
+        return was.id;
+      }
       const id = randomUUID();
       await save({ titles: [...state.titles, { id, title, tradeId, uses: 0, approved: true, hours: hours ?? null, rooms: [] }] });
       return id;
@@ -1242,6 +1285,7 @@ export function makeApi(keeper: Keeper, extras: Extras): DataApi {
     async updateTitle(id, patch) {
       const state = get();
       adminOnly(state);
+      if (patch.title !== undefined && state.titles.some((t) => t.id !== id && t.title.toLowerCase() === patch.title!.toLowerCase())) throw new Error('That title is on the list already.');
       await save({ titles: state.titles.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
     },
     async addCustomField({ label, kind, options }) {

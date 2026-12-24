@@ -45,6 +45,7 @@ import { useFormOptions } from '@/components/ItemForm';
 import { OwnerSheet } from '@/components/OwnerSheet';
 import { usePhotoWords } from '@/components/usePhotoWords';
 import { useStarred } from '@/data/stars';
+import { LocationSheet, useLevelChoices } from '@/components/SetupSheets';
 import { StationSheet } from '@/components/StationSheet';
 import { AddTemplateSheet } from '@/components/TemplateSheets';
 import { useItemActions } from '@/components/useItemActions';
@@ -223,6 +224,13 @@ export default function JobScreen() {
 
   const openGroup = (key: string) =>
     router.push({ pathname: '/jobs/[jobId]/list/[by]/[key]', params: { jobId, by: view.groupBy, key } });
+  // A location held down: its name, its level, or off the job.
+  const [editing, setEditing] = useState<{ id: string; open: boolean } | null>(null);
+  const levels = useLevelChoices(jobId);
+  const editLocation = (id: string) => {
+    haptic.selection();
+    setEditing({ id, open: true });
+  };
   const openSetup = () => router.push({ pathname: '/jobs/[jobId]/setup', params: { jobId } });
   const openActivity = () => router.push({ pathname: '/jobs/[jobId]/activity', params: { jobId } });
   const openDrafts = () => {
@@ -642,6 +650,7 @@ export default function JobScreen() {
                   last={index === section.data.length - 1}
                   sayReady={view.groupBy !== 'waiting' && !(filters.states.length === 1 && (filters.states[0] === 'ready' || filters.states[0] === 'not_ready'))}
                   onPress={() => openGroup(row.group.key)}
+                  onLongPress={view.groupBy === 'room' && jobActions.admin && !looks && locationById.has(row.group.key) ? () => editLocation(row.group.key) : undefined}
                 />
               )}
             />
@@ -672,6 +681,7 @@ export default function JobScreen() {
         onSaveNamed={(name) => data.saveNamedView(name, view)}
         onRemoveNamed={(name) => void data.removeNamedView(name).then(() => feedback.toast({ message: `Removed the view ${name}` }))}
       />
+      <LocationSheet jobId={jobId} locationId={editing?.id ?? null} levels={levels} visible={!!editing?.open} onClose={() => setEditing((e) => (e ? { ...e, open: false } : e))} />
       {jobActions.sheet}
     </>
   );
@@ -686,6 +696,7 @@ function GroupRow({
   last,
   sayReady,
   onPress,
+  onLongPress,
 }: {
   row: Row;
   by: GroupBy;
@@ -697,6 +708,8 @@ function GroupRow({
   /** How many are ready, unless the grouping or the filters say it already. */
   sayReady: boolean;
   onPress: () => void;
+  /** Holding a location down: rename it, move it or take it off the job. */
+  onLongPress?: () => void;
 }) {
   const { group } = row;
   const count = group.open;
@@ -706,7 +719,7 @@ function GroupRow({
     .filter(Boolean)
     .join(', ');
   return (
-    <LedgerRow card={{ first, last }} onPress={onPress} accessibilityLabel={said} testID={`group-${group.key}`}>
+    <LedgerRow card={{ first, last }} onPress={onPress} onLongPress={onLongPress} accessibilityLabel={said} testID={`group-${group.key}`}>
       <Text numberOfLines={1}>{label}</Text>
       <MetaLine
         testID={`group-meta-${group.key}`}

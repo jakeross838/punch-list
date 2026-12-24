@@ -38,6 +38,7 @@ import {
   PhotoView,
   Text,
   Touchable,
+  ScreenToast,
   useFeedback,
   type Option,
 } from "@/ui";
@@ -643,6 +644,7 @@ export default function CaptureScreen() {
         onClose={() => setCommon(false)}
         onAdded={(text) => capture.say(text)}
       />
+      <ScreenToast above={190} />
     </View>
   );
 }

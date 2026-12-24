@@ -108,6 +108,8 @@ export interface Trade {
   id: string;
   name: string;
   sortOrder: number;
+  /** False once it is taken off the lists; not set counts as on. */
+  active?: boolean;
 }
 
 /** The languages a company's page is shown in. */

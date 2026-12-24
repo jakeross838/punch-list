@@ -1,12 +1,13 @@
 // Fixing a job's setup where it is: the job's name and address change right in place, and tapping a
 // location or a company opens it to rename it, move it to another level, change the trade it does on
 // this job, or take it off the job. A level is renamed in its own sheet. Nothing is deleted: a
-// location removed from the job stays in the history, and Undo puts either one back. Neither can
-// come off while it still has open items.
+// location removed from the job stays in the history, and Undo puts either one back. A location with
+// open items asks where they go first; a company comes off once it has none. The Location sheet opens
+// from Job Setup, from the location's own list, and by holding a location down on the job.
 
-import { levelName, readMoney, renameLocation, SHARED_GROUP, SPECS_KEPT, type Job, type LocationKind } from '@punch/core';
+import { floorOf, levelName, locationGroups, readMoney, renameLocation, SHARED_GROUP, SPECS_KEPT, type Job, type LocationKind } from '@punch/core';
 import { router } from 'expo-router';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, type TextInput } from 'react-native';
 import { useData } from '@/data/api';
 import { useAddTrade } from './useAddTrade';
@@ -141,12 +142,25 @@ export interface LevelChoice {
 
 export const levelKey = (place: { floor: string | null; kind: LocationKind }) => (place.kind === 'shared' ? 's:' : `r:${(place.floor ?? '').toLowerCase()}`);
 
+/** The levels a location can be on: the job's, any just added with nothing on them yet (fresh), and Outside and Whole House. */
+export function useLevelChoices(jobId: string, fresh: string[] = []): LevelChoice[] {
+  const locations = useData().useLocations(jobId);
+  return useMemo(() => {
+    const rooms = locationGroups(locations.filter((l) => l.active))
+      .filter((g) => !g.shared)
+      .map((g) => ({ name: g.name, floor: g.locations[0]?.floor ?? null, kind: 'room' as LocationKind }));
+    const added = fresh.filter((n) => !rooms.some((r) => r.name.toLowerCase() === n.toLowerCase())).map((n) => ({ name: n, floor: n, kind: 'room' as LocationKind }));
+    return [...rooms, ...added, { name: SHARED_GROUP, floor: null, kind: 'shared' as LocationKind }].map((l) => ({ ...l, key: levelKey(l) }));
+  }, [locations, fresh]);
+}
+
 export function LocationSheet({
   jobId,
   locationId,
   levels,
   visible,
   onClose,
+  onRemoved,
 }: {
   jobId: string;
   locationId: string | null;
@@ -154,6 +168,8 @@ export function LocationSheet({
   levels: LevelChoice[];
   visible: boolean;
   onClose: () => void;
+  /** After it is taken off the job: its own list has nothing left to show. */
+  onRemoved?: () => void;
 }) {
   const data = useData();
   const feedback = useFeedback();
@@ -163,6 +179,8 @@ export function LocationSheet({
   const [text, setText] = useState('');
   const [level, setLevel] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  // Where its open items go, when it comes off the job with some still on it.
+  const [sending, setSending] = useState(false);
   const [loaded, setLoaded] = useState<string | null>(null);
 
   // Fill the form for the location being opened, once per opening.
@@ -192,13 +210,27 @@ export function LocationSheet({
     onClose();
   }
 
-  function removeFromJob() {
-    if (!location || open > 0) return;
+  /** Off the job; its open items go to another location first when it has some. Undo puts it all back. */
+  async function removeFromJob(to?: string) {
+    if (!location || (open > 0 && !to)) return;
     const { id, label } = location;
+    const moving = items.filter((i) => i.locationId === id && i.status === 'open').map((i) => i.id);
+    const where = locations.find((l) => l.id === to)?.label;
+    const move = (locationId: string) => data.updateItems(moving.map((itemId) => ({ id: itemId, patch: { locationId } })));
+    try {
+      if (to && moving.length > 0) await move(to);
+      await data.updateLocation(id, { active: false });
+    } catch (e) {
+      feedback.toast({ message: e instanceof Error && e.message ? e.message : 'It was not removed. Try again.' });
+      return;
+    }
     haptic.heavy();
-    void data.updateLocation(id, { active: false });
-    feedback.toast({ message: `Removed ${label} from the job`, action: { label: 'Undo', onPress: () => void data.updateLocation(id, { active: true }) } });
+    feedback.toast({
+      message: where ? `Removed ${label}. ${itemCount(moving.length)} moved to ${where}` : `Removed ${label} from the job`,
+      action: { label: 'Undo', onPress: () => void data.updateLocation(id, { active: true }).then(() => (to ? move(id) : undefined)) },
+    });
     onClose();
+    onRemoved?.();
   }
 
   return (
@@ -229,11 +261,19 @@ export function LocationSheet({
           <ListRow title="Level" value={here?.name ?? SHARED_GROUP} accessory="chevron" onPress={() => setPicking(true)} testID="pick-location-level" />
         </ListSection>
         <ListSection
-          footer={open > 0 ? `It has ${itemCount(open)}. Finish them or move them to another location first.` : 'Its completed items stay in the history.'}
+          footer={open > 0 ? `It has ${itemCount(open)}. You pick where they go first.` : 'Its completed items stay in the history.'}
         >
-          <ListRow title="Remove from Job" tone="destructive" disabled={open > 0} onPress={removeFromJob} testID="location-remove" />
+          <ListRow title="Remove from Job" tone="destructive" onPress={() => (open > 0 ? setSending(true) : void removeFromJob())} testID="location-remove" />
         </ListSection>
       </SheetScroll>
+      <OptionPicker
+        visible={sending}
+        title={`Move ${open === 1 ? 'Its Item' : `Its ${open} Items`} To`}
+        options={locations.filter((l) => l.active && l.id !== location?.id).map((l) => ({ value: l.id, label: l.label, group: floorOf(l) }))}
+        value={null}
+        onSelect={(to) => afterSheets(() => void removeFromJob(to))}
+        onClose={() => setSending(false)}
+      />
       <OptionPicker
         visible={picking}
         title="Level"

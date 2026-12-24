@@ -350,12 +350,14 @@ export interface DataApi {
   addPlan(plan: NewPlan): Promise<string>;
   updatePlan(id: string, patch: PlanPatch): Promise<void>;
   addTrade(name: string): Promise<string>;
+  /** Admins only. Renames a trade everywhere, or takes one nothing uses off the lists (active false). */
+  updateTrade(id: string, patch: Partial<Pick<Trade, 'name' | 'active'>>): Promise<void>;
   /** Admins only. The order the trades come in on every list: these trades, in this order. */
   reorderTrades(orderedIds: string[]): Promise<void>;
   addCompany(input: { name: string; defaultTradeId: string | null }): Promise<string>;
   addCompanyToJob(jobId: string, companyId: string, tradeId: string): Promise<void>;
   /** Renames a company on every job (items waiting on it by the old name keep waiting on it), or changes its usual trade. */
-  updateCompany(id: string, patch: Partial<Pick<Company, 'name' | 'defaultTradeId' | 'language'>>): Promise<void>;
+  updateCompany(id: string, patch: Partial<Pick<Company, 'name' | 'defaultTradeId' | 'language' | 'active'>>): Promise<void>;
   /** Admins only. */
   addContact(contact: NewContact): Promise<string>;
   /** Admins only. Switched off with active false; nobody is deleted. */

@@ -32,6 +32,18 @@ export const HELP: readonly HelpEntry[] = [
     answer: 'On Jobs, tap New Job (the plus at the top), then give it a name and an address. Add its locations in Job Setup, under Locations: type them in level by level, paste a room list, or tap Read the Plans and Claude reads them from the plans. Copy From on New Job takes another job\'s companies, team and locations.',
   },
   {
+    id: 'edit-locations',
+    topic: 'Getting Started',
+    question: 'How do I rename or remove a location?',
+    answer: "On the job, hold the location down. Change its name, number or level, or tap Remove from Job; if it still has open items, pick where they go first. The same is in the location's list, under More, and in Job Setup, under Locations. An Admin or a Project Manager can do it.",
+  },
+  {
+    id: 'floor-plans',
+    topic: 'Getting Started',
+    question: 'How do I add the floor plans?',
+    answer: "In the job's menu, open Plans and tap the plus. Choose a File takes the plan PDF: tap its floor plan pages, then say which level each one is. Choose From Photos takes a picture of a plan. More changes a plan's level or takes it off.",
+  },
+  {
     id: 'sample-job',
     topic: 'Getting Started',
     question: 'What is the Sample Job?',
@@ -146,6 +158,12 @@ export const HELP: readonly HelpEntry[] = [
     answer: 'Yes. Under the photo, tap New Item From Photo. It opens the same photo with no marks on it; mark up the next thing, and it becomes its own item in the same location.',
   },
   {
+    id: 'remove-photo',
+    topic: 'Items',
+    question: 'How do I take a photo off an item?',
+    answer: 'Open the item, swipe to the photo and tap Remove under it. Undo puts it back.',
+  },
+  {
     id: 'part-done',
     topic: 'Items',
     question: 'What if only part of an item is done?',
@@ -191,7 +209,7 @@ export const HELP: readonly HelpEntry[] = [
     id: 'trades',
     topic: 'Companies',
     question: 'How do I add a trade?',
-    answer: 'An admin adds one where a trade is picked: on a company, in Usual Trade, type the name of the trade and tap Add. Trade Order, in Item Form, puts the trades in the order the work goes.',
+    answer: 'An admin adds one where a trade is picked: on a company, in Usual Trade, type the name of the trade and tap Add. Trades, in Item Form (in Me), renames or removes one, and drags them into the order the work goes.',
   },
   {
     id: 'company-page',

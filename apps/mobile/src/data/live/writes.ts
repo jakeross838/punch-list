@@ -134,7 +134,7 @@ const locations: Spec<Location> = {
 const trades: Spec<Trade> = {
   table: 'trades',
   key: byId,
-  row: (t) => ({ name: t.name, sort_order: t.sortOrder }),
+  row: (t) => ({ name: t.name, sort_order: t.sortOrder, active: t.active !== false }),
 };
 
 const companies: Spec<Company> = {

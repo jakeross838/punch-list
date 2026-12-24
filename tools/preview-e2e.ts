@@ -89,6 +89,16 @@ async function main(): Promise<void> {
     await p.close();
   }
 
+  // Three sheets in one file, the way a set comes: a cover and two floor plans.
+  const setPath = join(root, 'local', 'test-set.pdf');
+  {
+    const p = await browser.newPage();
+    const sheet = (words: string) => `<div style="width:17in;height:11in;page-break-after:always;border:2px solid black;box-sizing:border-box;padding:1in;font:bold 40pt Arial">${words}</div>`;
+    await p.setContent(`<html><body style="margin:0">${sheet('COVER SHEET')}${sheet('SECOND FLOOR PLAN')}${sheet('ROOF PLAN')}</body></html>`);
+    writeFileSync(setPath, await p.pdf({ width: '17in', height: '11in', printBackground: true }));
+    await p.close();
+  }
+
   // A punch list someone else wrote, as a PDF of text.
   const listPath = join(root, 'local', 'test-list.pdf');
   {
@@ -1206,6 +1216,25 @@ async function main(): Promise<void> {
       await app.getByTestId('trade-order-list').getByText('Electrical', { exact: true }).waitFor();
       await settle(600);
       await shot('43b-trade-order');
+      // A trade's name changes where it is; one in use stays.
+      const trade = (name: string) => app.getByTestId('trade-order-list').getByText(name, { exact: true });
+      await trade('Electrical').click();
+      await app.getByTestId('field-trade').waitFor();
+      await settle(500);
+      await app.getByTestId('field-trade').fill('Electrical and Lighting');
+      await shot('43c-trade');
+      await app.getByTestId('trade-save').click();
+      await trade('Electrical and Lighting').waitFor();
+      await settle(500);
+      await trade('Electrical and Lighting').click();
+      await app.getByTestId('field-trade').waitFor();
+      await settle(500);
+      await app.getByTestId('trade-remove').click();
+      await app.getByText(/open items? uses? it|does this trade/).waitFor();
+      await app.getByTestId('field-trade').fill('Electrical');
+      await app.getByTestId('trade-save').click();
+      await trade('Electrical').waitFor();
+      await settle(500);
       await app.getByTestId('trade-order-done').click();
       await app.getByTestId('trade-order-sheet').waitFor({ state: 'detached' });
       await settle(400);
@@ -1219,6 +1248,23 @@ async function main(): Promise<void> {
       await app.getByText('Adjust cabinet hinge', { exact: true }).waitFor();
       await settle(300);
       await shot('44-standard-titles');
+      // One is fixed, then taken off the list and put back.
+      await app.getByText('Adjust cabinet hinge', { exact: true }).click();
+      await app.getByTestId('field-title-name').waitFor();
+      await settle(500);
+      await app.getByTestId('field-title-name').fill('Adjust cabinet hinges');
+      await shot('44b-standard-title');
+      await app.getByTestId('title-save').click();
+      await app.getByText('Adjust cabinet hinges', { exact: true }).waitFor();
+      await settle(500);
+      await app.getByText('Adjust cabinet hinges', { exact: true }).click();
+      await app.getByTestId('title-remove').waitFor();
+      await settle(500);
+      await app.getByTestId('title-remove').click();
+      await app.getByText('Adjust cabinet hinges', { exact: true }).waitFor({ state: 'detached' });
+      await app.getByRole('button', { name: 'Undo' }).click();
+      await app.getByText('Adjust cabinet hinges', { exact: true }).waitFor();
+      await settle(400);
       await app.getByTestId('titles-done').click();
       await settle(400);
       await app.getByTestId('form-done').click();
@@ -1265,12 +1311,22 @@ async function main(): Promise<void> {
       await settle(300);
       await app.getByRole('button', { name: 'Undo' }).click();
       await row('Home Office 302').waitFor();
-      // A location with open items stays until they are done or moved.
-      await app.getByTestId('setup-location-room-1').click();
-      await app.getByText(/^It has \d+ open items\. Finish them or move them to another location first\.$/).waitFor();
+      // A location with open items asks where they go, and Undo brings it and them back. (Living: a move
+      // clears a company's confirmation, and a later step needs the Kitchen's.)
+      await app.getByTestId('setup-location-room-0').click();
+      await app.getByText(/^It has \d+ open items\. You pick where they go first\.$/).waitFor();
       await settle(600);
       await shot('48-location-has-items');
-      await app.getByTestId('location-cancel').click();
+      await app.getByTestId('location-remove').click();
+      await app.getByText(/^Move Its \d+ Items To$/).waitFor();
+      await settle(500);
+      await shot('48b-move-items-to');
+      await app.getByRole('button', { name: 'Home Office 302', exact: true }).last().click();
+      await app.getByText(/^Removed .+\. \d+ open items moved to Home Office 302$/).waitFor();
+      await app.getByTestId('setup-location-room-0').waitFor({ state: 'detached' });
+      await settle(300);
+      await app.getByRole('button', { name: 'Undo' }).click();
+      await app.getByTestId('setup-location-room-0').waitFor();
       await settle(500);
     });
     await step('add a company to the job', async () => {
@@ -1713,6 +1769,16 @@ async function main(): Promise<void> {
       await app.getByTestId('back').last().click();
       await app.getByTestId('company-company-5').getByText(/Rosa Sample/).waitFor();
       await settle(400);
+      // A company on an open job stays; the message names the job.
+      await app.getByTestId('company-company-5').click();
+      await app.getByTestId('company-remove-all').scrollIntoViewIfNeeded();
+      await app.getByTestId('company-remove-all').click();
+      await app.getByText(/^It is still on Sample Job.*Take it off in Job Setup first\.$/).waitFor();
+      await settle(300);
+      await shot('75c-company-stays');
+      await app.getByTestId('back').last().click();
+      await app.getByTestId('company-company-5').waitFor();
+      await settle(400);
       await app.getByTestId('back').last().click();
       await app.getByTestId('tab-jobs').last().click();
       await app.getByTestId('job-job-preview').waitFor();
@@ -1889,6 +1955,14 @@ async function main(): Promise<void> {
       await seen('photo-new-item').waitFor();
       await settle(500);
       await shot('99n8-photo-buttons');
+      // A wrong photo comes off, and Undo puts it back.
+      await seen('remove-photo').click();
+      await app.getByRole('button', { name: 'Remove Photo' }).last().click();
+      await app.getByText('Photo removed', { exact: true }).waitFor();
+      await settle(400);
+      await app.getByRole('button', { name: 'Undo' }).click();
+      await seen('photo-new-item').waitFor();
+      await settle(400);
       await seen('photo-new-item').click();
       await app.getByTestId('markup-canvas').waitFor();
       await settle(500);
@@ -2323,6 +2397,71 @@ async function main(): Promise<void> {
       await seen('back').click();
       await seen('group-room-1').waitFor();
       await settle(400);
+    });
+    await step('New: a plan is added from a PDF file: pick the pages, say each one\'s level, then change a level', async () => {
+      await menu('plans');
+      await app.getByTestId('plan-sheets').waitFor();
+      await seen('add-plan').click();
+      const chooser = tab.waitForEvent('filechooser');
+      await app.getByRole('button', { name: 'Choose a File (PDF or Picture)' }).click();
+      await (await chooser).setFiles(setPath);
+      await app.getByTestId('page-3').waitFor({ timeout: 20_000 });
+      await app.getByTestId('page-3').locator('img').first().waitFor({ timeout: 20_000 });
+      await app.getByTestId('page-2').click();
+      await app.getByTestId('page-3').click();
+      await settle(500);
+      await shot('99q3-pick-the-pages');
+      await app.getByTestId('pages-add').click();
+      await app.getByText('Which Level Is Page 2?').waitFor({ timeout: 20_000 });
+      await settle(500);
+      await shot('99q4-which-level');
+      await app.getByRole('button', { name: 'Level 2', exact: true }).last().click();
+      await app.getByText('Which Level Is Page 3?').waitFor();
+      await settle(500);
+      await app.getByRole('button', { name: 'Level 1', exact: true }).last().click();
+      await app.getByText('Which Level Is Page 3?').waitFor({ state: 'detached' });
+      await app.getByTestId('plan-image').waitFor();
+      await app.getByTestId('plan-sheets').getByText('Level 2 (2)', { exact: true }).waitFor();
+      await settle(900);
+      await shot('99q5-plan-from-file');
+      await seen('plan-more').click();
+      await app.getByTestId('plan-level').click();
+      await app.getByText('Which Level Is It?').waitFor();
+      await settle(500);
+      await app.getByRole('button', { name: 'Level 2', exact: true }).last().click();
+      await app.getByText('Moved the plan to Level 2').waitFor();
+      await settle(400);
+      await seen('back').click();
+      await seen('group-room-1').waitFor();
+      await settle(400);
+    });
+    await step('New: a location is renamed from its own list, and from the job by holding it down', async () => {
+      await seen('group-room-1').click();
+      await seen('list-more').click();
+      await app.getByTestId('list-edit-location').click();
+      await app.getByTestId('field-location').waitFor();
+      await settle(600);
+      const was = await app.getByTestId('field-location').inputValue();
+      await shot('99q6-edit-location');
+      await app.getByTestId('field-location').fill('Test Kitchen 109');
+      await app.getByTestId('location-save').click();
+      await app.getByText('Saved Test Kitchen 109').waitFor();
+      await settle(500);
+      await app.getByTestId('back').last().click();
+      await seen('group-room-1').getByText('Test Kitchen', { exact: false }).first().waitFor();
+      await settle(500);
+      const row = await seen('group-room-1').boundingBox();
+      if (!row) throw new Error('No location to hold');
+      await tab.mouse.move(row.x + row.width / 2, row.y + row.height / 2);
+      await tab.mouse.down();
+      await tab.waitForTimeout(900);
+      await tab.mouse.up();
+      await app.getByTestId('field-location').waitFor();
+      await settle(600);
+      await app.getByTestId('field-location').fill(was);
+      await app.getByTestId('location-save').click();
+      await app.getByText(`Saved ${was}`).waitFor();
+      await settle(500);
     });
     /** What Claude was asked last about a task, found by words in its question. */
     const lastAsked = async (words: string) => {

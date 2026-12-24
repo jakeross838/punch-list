@@ -117,7 +117,7 @@ export const rowToLocation = (r: Row): Location => ({
 /** Where an item came from, as the database keeps it: Say It's and the owner's page's are their own. */
 const ITEM_SOURCES = ['walk', 'typed', 'import', 'copy', 'template', 'said', 'owner'] as const satisfies readonly Item['source'][];
 
-export const rowToTrade = (r: Row): Trade => ({ id: text(r.id), name: text(r.name), sortOrder: num(r.sort_order) });
+export const rowToTrade = (r: Row): Trade => ({ id: text(r.id), name: text(r.name), sortOrder: num(r.sort_order), active: bool(r.active) });
 
 export const rowToCompany = (r: Row): Company => ({
   id: text(r.id),

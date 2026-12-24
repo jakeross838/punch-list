@@ -10,6 +10,7 @@ import { askToDiscard } from './discard';
 import { useFeedback } from './Feedback';
 import { useSheetPresence } from './presence';
 import { SheetHeader } from './SheetHeader';
+import { SheetToast } from './Toast';
 import type { SheetProps } from './Sheet';
 
 export type { SheetProps } from './Sheet';
@@ -61,6 +62,7 @@ export function Sheet({ visible, onClose, title, left, right, children, testID, 
         <View style={{ flex: 1, minHeight: 0 }}>
           <SheetHeader title={title} left={guard(left)} right={guard(right)} />
           {children}
+          <SheetToast visible={visible} />
         </View>
       </div>
     </div>,

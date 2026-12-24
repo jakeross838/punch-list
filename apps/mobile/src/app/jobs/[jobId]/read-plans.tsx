@@ -26,7 +26,9 @@ import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { colors, layout } from '@/constants/theme';
 import { pickPlanPdf, pickPlanPictures, planSheetPicture, readPlans, takePlanPicture, usePlanWays } from '@/ai/readPlans';
-import { MOST_PICTURES, PlanReadError, type PickedPlans, type PlanFile } from '@/ai/planFiles';
+import { canDrawPages } from '@/ai/planPages';
+import { MOST_PDF_BYTES, MOST_PICTURES, PlanReadError, type PickedPlans, type PlanFile } from '@/ai/planFiles';
+import { PlanPagesSheet } from '@/components/PlanPagesSheet';
 import { useData } from '@/data/api';
 import { itemsWord } from '@/data/clipboard';
 import {
@@ -82,6 +84,7 @@ export default function ReadPlansScreen() {
   const [useAddress, setUseAddress] = useState(false);
   const [fixing, setFixing] = useState<{ key: string; open: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [pages, setPages] = useState<PlanFile | null>(null);
   // A reading still going when the sheet is closed is let go.
   const run = useRef(0);
 
@@ -122,7 +125,9 @@ export default function ReadPlansScreen() {
   async function choosePdf() {
     try {
       const picked = await pickPlanPdf();
-      if (picked) void read(picked);
+      // One too big to send whole: its floor plan pages are picked here, and those go as pictures.
+      if (picked && canDrawPages && (picked.files[0]?.size ?? 0) > MOST_PDF_BYTES) setPages(picked.files[0]!);
+      else if (picked) void read(picked);
     } catch (e) {
       feedback.toast({ message: e instanceof PlanReadError ? e.message : 'The PDF could not be opened.' });
     }
@@ -387,6 +392,16 @@ export default function ReadPlansScreen() {
           ) : null}
         </>
       ) : null}
+      <PlanPagesSheet
+        file={pages}
+        most={MOST_PICTURES}
+        note="It is a big set, so tap just the floor plans."
+        onClose={() => setPages(null)}
+        onDone={(got) => {
+          setPages(null);
+          void read({ kind: 'pictures', files: got.map((p) => ({ uri: p.uri, name: `Page ${p.page}`, size: null, width: p.width, height: p.height })) });
+        }}
+      />
       <FixSheet
         row={fixed}
         rows={rows}
