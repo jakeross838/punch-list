@@ -604,3 +604,5 @@ Jake: "the upload plans feature only lets you upload a pic not a file", and "The
 - **Messages show over sheets.** On the iPhone a sheet covers the whole app, so a message sent while one was open, a save that failed or an Undo, was hidden behind it. Whatever is on top now shows it: a sheet, a screen that opens as one, the camera or the markup screen, above the keyboard.
 - Checked: 506 unit tests, the type checks, lint, the function checks, 175 live writes against a real database, and the whole preview walk (102 steps). The iPhone's own PDF drawing cannot be run here; its first run is build 25.
 - No database change. The `ai` function has the new help answers in the repository; it goes live with the next release that needs it, since Claude is still off.
+
+Live the same day: build 25, from 9cfea20.
